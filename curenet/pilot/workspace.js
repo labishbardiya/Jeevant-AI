@@ -29,12 +29,13 @@ if(remote){
     $('token').value=''
     try{
       const r=await api('workspace/session')
+      if(r.status===402){bearer='';$('status').textContent='No active facility subscription. Contact the billing administrator.';return}
       if(!r.ok)throw Error()
       const user=await r.json()
       if(user.role!=='reviewer'||Date.parse(user.paidUntil)<=Date.now())throw Error()
       await historyList()
       $('login').hidden=true
-      $('account').textContent=user.facility+' / '+user.actor+' · Patient ID '+user.owner
+      $('account').textContent=user.facility+' / '+user.actor+' · Patient ID '+user.owner+' · Active until '+new Date(user.paidUntil).toLocaleDateString()
       $('pick').disabled=false
       $('status').textContent='Check the patient ID before importing.'
     }catch{

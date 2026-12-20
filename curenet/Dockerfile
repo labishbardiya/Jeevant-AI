@@ -4,6 +4,7 @@ WORKDIR /app/backend
 COPY backend/package*.json ./
 RUN npm ci --omit=dev --ignore-scripts && mkdir uploads && chown node:node uploads
 COPY backend/src ./src
+COPY backend/scripts/record-payment.js ./scripts/
 COPY backend/public ./public
 COPY pilot/index.html pilot/server.py pilot/workspace.js /app/pilot/
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000

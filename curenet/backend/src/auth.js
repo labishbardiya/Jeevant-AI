@@ -19,7 +19,7 @@ module.exports = function authorize(req, res, next) {
     req.owner = 'v1:' + identity.facility + ':' + identity.owner;
     const {facility,owner,role='patient',actor=owner,paidUntil} = identity;
     if (!valid(actor) || !['patient','reviewer','doctor'].includes(role)) return res.sendStatus(401);
-    if (role==='reviewer' && (!identity.actor || !Number.isFinite(Date.parse(paidUntil)))) return res.sendStatus(403);
+    if (role==='reviewer' && !identity.actor) return res.sendStatus(403);
     req.identity = {facility,owner,role,actor,paidUntil};
     if (role==='doctor') {
         if (!identity.actor) return res.sendStatus(403);
@@ -32,7 +32,20 @@ module.exports = function authorize(req, res, next) {
             requestId,patientUserId:req.owner,doctorActor:actor,status:'approved',expiresAt:{$gt:new Date()}
         }).then(grant=>grant?next():res.sendStatus(403)).catch(next);
     }
-    if (role==='reviewer' && !['/workspace/session','/workspace/extract','/workspace/reports'].includes(req.path) &&
-        !(req.method==='GET' && req.path==='/records/all' && Date.parse(paidUntil)>Date.now())) return res.sendStatus(403);
+    if (role==='reviewer') {
+        const session = req.method==='GET' && req.path==='/workspace/session';
+        const history = req.method==='GET' && req.path==='/records/all';
+        const write = req.method==='POST' && ['/workspace/extract','/workspace/reports'].includes(req.path);
+        if (!session && !history && !write) return res.sendStatus(403);
+        if (Date.parse(paidUntil)>Date.now()) return next();
+        const now = new Date();
+        return require('./models/Payment').findOne({
+            facility, startsAt:{$lte:now}, endsAt:{$gt:now}
+        }).sort({endsAt:-1}).lean().then(payment=>{
+            if (!payment) return res.sendStatus(402);
+            req.identity.paidUntil=payment.endsAt.toISOString();
+            next();
+        }).catch(next);
+    }
     next();
 };

@@ -25,3 +25,9 @@ Launch Flutter with --dart-define=BACKEND_URL pointing to the test API. Under Pr
 Rotate the legacy sandbox secret and move provider credentials behind server-side authentication. Replace static provisioning and legacy phone suffix IDs with verified unique accounts, scoped expiring sessions and an audited migration. Existing unscoped records remain inaccessible. Review clinical data handling, backups, deletion, access logs and consent. Validate OCR against representative documents and never treat machine readings as verified. The in-process scan worker has no durable retry queue. The experimental TrOCR adapter requires a separately installed Hugging Face runtime and is outside the production image.
 
 Configure Android signing with ANDROID_KEYSTORE, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Confirm the application ID before distribution. Test signed Android and iOS builds on hardware. Complete ABDM validation, provider billing and deployment checks before accepting real records.
+
+## Offline payment reconciliation
+
+Omit paidUntil from reviewer keys to enforce database-backed facility subscriptions. A future paidUntil explicitly grants temporary access independent of payments. After independently confirming payment, a trusted operator can run the following from backend against a dedicated test database. This example records INR 1,499 in paise and grants access for the specified UTC interval. Use unique merchant references. This command does not collect money, issue a tax invoice or schedule renewal.
+
+    node scripts/record-payment.js east TEST-0001 149900 2027-01-01 2027-02-01 operator1

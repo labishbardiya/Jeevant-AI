@@ -16,6 +16,7 @@ test('review, persistence, patient retrieval, sharing and revocation', {timeout:
     const reviewer=issue('reviewer','staff'),patient=issue('patient','patient');
     const outsider=issue('patient','patient','west'),doctor=issue('doctor','doc'),other=issue('doctor','other');
     const expired=issue('reviewer','staff','east','2020-01-01');
+    const unpaid=issue('reviewer','staff','west','2020-01-01');
     process.env.JEEVANT_PRINCIPALS=JSON.stringify(config);
     const db=await MongoMemoryServer.create();
     t.after(async()=>{await mongoose.disconnect();await db.stop()});
@@ -33,6 +34,13 @@ test('review, persistence, patient retrieval, sharing and revocation', {timeout:
     const save=(key,data=report)=>call(key,'workspace/reports',data);
     assert.equal((await save(patient)).status,403);
     assert.equal((await save(expired)).status,402);
+    const pay=()=>require('node:util').promisify(require('node:child_process').execFile)(process.execPath,
+        [require.resolve('../scripts/record-payment'),'east','TEST-0001','149900','2025-01-01','2099-01-01','testOperator'],
+        {env:{...process.env,MONGO_URI:db.getUri()}});
+    await pay();
+    await assert.rejects(pay(),/Duplicate payment reference/);
+    assert.equal((await call(expired,'workspace/session')).status,200);
+    assert.equal((await call(unpaid,'workspace/session')).status,402);
     assert.equal((await save(reviewer,{...report,rows:[]})).status,400);
     assert.equal((await save(reviewer,{...report,owner:'wrong'})).status,403);
     assert.deepEqual((await Promise.all([save(reviewer),save(reviewer)])).map(r=>r.status).sort(),[201,409]);

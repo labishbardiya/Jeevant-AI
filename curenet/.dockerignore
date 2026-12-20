@@ -9,3 +9,5 @@
 !pilot/index.html
 !pilot/server.py
 !pilot/workspace.js
+!backend/scripts/
+!backend/scripts/record-payment.js
