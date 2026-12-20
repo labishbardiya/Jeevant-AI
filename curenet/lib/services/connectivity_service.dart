@@ -111,7 +111,7 @@ class ConnectivityService {
   static Future<bool> _probeInternet() async {
     try {
       final response = await http.head(
-        Uri.parse('https://api.groq.com'),
+        Uri.parse('https://httpbin.org/status/200'),
       ).timeout(const Duration(seconds: 3));
       return response.statusCode < 500;
     } catch (_) {

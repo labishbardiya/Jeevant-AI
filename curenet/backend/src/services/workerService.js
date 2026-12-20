@@ -224,9 +224,13 @@ const runJob = async (jobRecord) => {
     }
 };
 
-eventQueue.on('newJob', async (jobId) => {
+eventQueue.on('newJob', async (jobRecordReceived) => {
     try {
-        const jobRecord = await Record.findOne({ jobId });
+        let jobRecord = jobRecordReceived;
+        // If jobRecordReceived is a string (jobId), fetch from DB
+        if (typeof jobRecordReceived === 'string') {
+            jobRecord = await Record.findOne({ jobId: jobRecordReceived });
+        }
         if (jobRecord && jobRecord.status === 'pending') {
             jobRecord.status = 'processing';
             await jobRecord.save();

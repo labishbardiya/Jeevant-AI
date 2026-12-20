@@ -32,6 +32,8 @@ class BhashiniTranslateService {
   // Track if Bhashini API is reachable
   static bool _apiAvailable = true;
   static int _consecutiveFailures = 0;
+  static Duration _apiCooldown = Duration.zero;
+  static DateTime? _apiCooldownExpires;
 
   // ─── Offline fallback translations for critical UI strings ───────────
   static const Map<String, Map<String, String>> _offlineTranslations = {
@@ -202,15 +204,26 @@ class BhashiniTranslateService {
     }
 
     // If API has failed too many times, skip network calls
-    if (!_apiAvailable && _consecutiveFailures >= 3) {
-      return text; // Return English as fallback
+    if (_consecutiveFailures >= 3) {
+      // Check if cooldown has expired
+      if (_apiCooldownExpires != null && DateTime.now().isBefore(_apiCooldownExpires!)) {
+        return text; // Still in cooldown, return English fallback
+      }
+      // Reset after cooldown period (5 minutes)
+      _apiAvailable = true;
+      _consecutiveFailures = 0;
+      _apiCooldown = Duration(minutes: 5);
+      _apiCooldownExpires = null;
     }
 
     // Get pipeline config (serviceId + compute URL)
     final config = await _getPipelineConfig(langCode);
     if (config == null) {
       _consecutiveFailures++;
-      if (_consecutiveFailures >= 3) _apiAvailable = false;
+      // Use cooldown instead of permanent flag disable
+      if (_consecutiveFailures >= 3 && DateTime.now().isAfter(_apiCooldownExpires ?? DateTime.now().add(_apiCooldown))) {
+        _apiCooldownExpires = DateTime.now().add(_apiCooldown);
+      }
       return text; // Fallback to English
     }
 
@@ -272,7 +285,10 @@ class BhashiniTranslateService {
     } catch (e) {
       debugPrint('[Bhashini] Inference error: $e');
       _consecutiveFailures++;
-      if (_consecutiveFailures >= 3) _apiAvailable = false;
+      // Use cooldown instead of permanent flag disable
+      if (_consecutiveFailures >= 3 && DateTime.now().isAfter(_apiCooldownExpires ?? DateTime.now().add(_apiCooldown))) {
+        _apiCooldownExpires = DateTime.now().add(_apiCooldown);
+      }
       return text; // Fallback to original text
     }
   }

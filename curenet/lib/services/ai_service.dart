@@ -159,8 +159,9 @@ ${patientData ?? (DataMode.activeUserId == DataMode.arjunId ? Persona.aiContext 
         return data['choices'][0]['message']['content']?.trim() ?? "MEDICAL_QUERY";
       }
       return "MEDICAL_QUERY";
-    } catch (_) {
-      return "MEDICAL_QUERY";
+    } catch (e) {
+      debugPrint("Intent classification error: $e");
+      return "GENERAL_CHAT";
     }
   }
 
