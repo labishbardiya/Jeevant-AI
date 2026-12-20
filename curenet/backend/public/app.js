@@ -126,7 +126,6 @@ function decodeQrFromFile(file) {
   const scanner = new Html5Qrcode(scannerId);
   scanner.scanFile(file, true)
     .then(decodedText => {
-      console.log('[QR Upload] Decoded:', decodedText);
       statusEl.innerHTML = '';
       try { scanner.clear(); } catch(e) {}
       handleQrResult(decodedText);
@@ -184,7 +183,6 @@ async function requestAccess(shareId) {
     const data = await res.json();
     currentRequestId = data.requestId;
 
-    console.log('[Access] Request created:', currentRequestId);
     document.getElementById('waiting-request-id').textContent = currentRequestId;
 
     // Start polling for approval
@@ -217,10 +215,12 @@ async function pollStatus() {
   if (!currentRequestId) return;
 
   try {
-    const res = await portalFetch(`${API_BASE}/api/access/status/${currentRequestId}`);
+    const grant=currentRequestId;
+    const res = await portalFetch(`${API_BASE}/api/access/status/${grant}`);
     if (!res.ok) return;
 
     const data = await res.json();
+    if (grant!==currentRequestId) return;
     const status = data.accessStatus;
 
     if (status === 'approved') {
@@ -258,28 +258,28 @@ async function pollStatus() {
 }
 
 // ─── Step 3: Monitor for Revocation ────────────────────────────
+function clearClinicalData(){
+  currentRecords = [];
+  currentEmergencyData = null;
+  for(const id of ['emergency-card-content','records-timeline','record-detail-content','record-detail-title']){
+    document.getElementById(id)?.replaceChildren();
+  }
+}
+
 function startRevocationPolling() {
-  // Poll every 5 seconds to check if patient revoked
+  const grant = currentRequestId;
   statusPollInterval = setInterval(async () => {
-    if (!currentRequestId) return;
-
+    if (!grant || currentRequestId !== grant) return;
     try {
-      const res = await portalFetch(`${API_BASE}/api/access/status/${currentRequestId}`);
-      if (!res.ok) return;
-
-      const data = await res.json();
-      if (data.accessStatus === 'revoked') {
-        stopStatusPolling();
-        showView('view-revoked');
-        showToast('Access has been revoked by the patient');
-      }
-    } catch (err) {
-      console.warn('[Access] Revocation poll error:', err);
-    }
+      const res = await portalFetch(API_BASE+'/api/access/status/'+grant,{signal:AbortSignal.timeout(4500)});
+      if(res.ok && (await res.json()).accessStatus==='approved') return;
+    } catch { /* Clear the view when approval cannot be confirmed. */ }
+    if (grant !== currentRequestId) return;
+    goBack();
+    showView('view-revoked');
   }, 5000);
 }
 
-// ─── Render Emergency Card ─────────────────────────────────────
 function renderEmergencyCard(data) {
   const container = document.getElementById('emergency-card-content');
 
@@ -355,9 +355,11 @@ function renderEmergencyCard(data) {
 async function fetchRecords(userId) {
   try {
     const url = userId ? `${API_BASE}/api/records/all?userId=${encodeURIComponent(userId)}` : `${API_BASE}/api/records/all`;
+    const grant=currentRequestId;
     const res = await portalFetch(url);
     if (!res.ok) return;
     const json = await res.json();
+    if (!grant || grant!==currentRequestId) return;
     currentRecords = json.data || [];
     renderRecords(currentRecords);
   } catch (err) {
@@ -393,7 +395,7 @@ function renderRecords(records) {
 
     const title = summary.doctor
       ? `${summary.doctor}${summary.diagnosis ? ' — ' + summary.diagnosis : ''}`
-      : record.abdmContext?.displayString || `Record #${index + 1}`;
+      : summary.diagnosis || record.abdmContext?.displayString || `Record #${index + 1}`;
 
     const date = record.createdAt
       ? new Date(record.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -461,7 +463,7 @@ function viewRecord(index) {
   if (labs.length > 0) {
     html += `<div style="margin-bottom: 24px;"><div class="section-label">🔬 Lab Results (${labs.length})</div><ul class="med-list">
       ${labs.map(l => {
-        const name = typeof l === 'string' ? l : (l.test || l.name || 'Unknown');
+        const name = typeof l === 'string' ? l : (l.test_name || l.test || l.name || 'Unknown');
         const value = typeof l === 'object' ? [l.value, l.unit].filter(Boolean).join(' ') : '';
         const ref = typeof l === 'object' && l.reference_range ? `Ref: ${l.reference_range}` : '';
         return `<li><span class="med-dot" style="background:var(--blue);"></span><div><strong>${escapeHtml(name)}</strong>${value ? ` — ${escapeHtml(value)}` : ''}${ref ? `<br><span style="font-size:12px;color:var(--text-muted);">${escapeHtml(ref)}</span>` : ''}</div></li>`;
@@ -534,12 +536,11 @@ function switchTab(tabName) {
 function printCard() { window.print(); }
 
 function goBack() {
+  clearClinicalData();
   stopScanner();
   stopStatusPolling();
   currentShareId = null;
   currentRequestId = null;
-  currentEmergencyData = null;
-  currentRecords = [];
   const input = document.getElementById('share-id-input');
   if (input) input.value = '';
   showView('view-landing');
