@@ -134,10 +134,11 @@ class OcrService {
       final date = record['date'] ?? '';
       
       labValues.forEach((marker, value) {
-        if (value != null && value is num) {
+        final numVal = double.tryParse(value.toString());
+        if (numVal != null) {
           trends.putIfAbsent(marker, () => []);
           trends[marker]!.add({
-            'value': value.toDouble(),
+            'value': numVal,
             'date': date,
           });
         }

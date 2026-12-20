@@ -687,12 +687,14 @@ exports.validateFhirBundle = (bundle) => {
     checkRefs(bundle, 'Bundle');
 
     // 4. No empty SNOMED codes on MedicationRequest
+    // Generic fallback code 763158003 must also be flagged
     bundle.entry
         .filter(e => e.resource.resourceType === 'MedicationRequest')
         .forEach(e => {
             const coding = e.resource.medicationCodeableConcept?.coding?.[0];
-            if (!coding?.code || coding.code === '' || coding.code === 'UNKNOWN') {
-                errors.push(`Empty/UNKNOWN SNOMED code on medication: ${e.resource.medicationCodeableConcept?.text}`);
+            const code = coding?.code;
+            if (!code || coding.code === '' || code === '763158003') {
+                errors.push(`Empty/fallback SNOMED code on medication: ${e.resource.medicationCodeableConcept?.text}`);
             }
             if (!e.resource.dosageInstruction?.length) {
                 errors.push(`Missing dosageInstruction on ${e.fullUrl}`);

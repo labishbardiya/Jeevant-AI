@@ -18,19 +18,19 @@ exports.initiateScan = async (req, res) => {
         const userId = req.body.userId || req.query.userId || 'anonymous';
         const patientName = req.body.patientName || req.query.patientName || '';
 
-        // Register tracking in memory/mock DB
-        const newJob = new Record({
-            jobId,
-            userId,
-            patientName,
-            status: 'pending',
-            filePath: file.path
-        });
+         // Register tracking in memory/mock DB
+         const newJob = new Record({
+             jobId,
+             userId,
+             patientName,
+             status: 'pending',
+             filePath: file.path
+         });
 
-        await newJob.save();
+         await newJob.save();
 
-        // Drop the job onto the Event Queue (simulating BullMQ)
-        eventQueue.emit('newJob', jobId);
+         // Drop the job onto the Event Queue (simulating BullMQ)
+         eventQueue.emit('newJob', newJob);
 
         res.status(202).json({
             status: 'success',

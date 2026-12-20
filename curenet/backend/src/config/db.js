@@ -1,19 +1,20 @@
 const mongoose = require('mongoose');
 
 const connectDB = async () => {
+    const uri = process.env.MONGO_URI;
+
+    if (!uri) {
+        console.error('[Database] FATAL: MONGO_URI environment variable is required.');
+        process.exit(1);
+    }
+
     try {
-        const uri = process.env.MONGO_URI;
-
-        if (!uri) {
-            console.log(`[Database] MONGO_URI missing. Falling back to In-Memory mock DB.`);
-            return;
-        }
-
         await mongoose.connect(uri);
-        console.log(`[Database] MongoDB Connected to production cluster.`);
+        console.log(`[Database] MongoDB Connected to cluster.`);
     } catch (err) {
         console.error(`[Database Error] ${err.message}`);
-        console.log(`[Database] Connection failed. Falling back to In-Memory mock DB.`);
+        console.error('[Database] Exiting due to connection failure.');
+        process.exit(1);
     }
 };
 
