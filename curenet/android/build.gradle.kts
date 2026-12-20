@@ -1,3 +1,19 @@
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
+
+plugins {
+    id("com.android.library") apply false
+}
+
+// Older Flutter libraries (notably ObjectBox 2.5) use API 31, below
+// their AndroidX requirements. Keep minSdk and targetSdk unchanged.
+subprojects {
+    pluginManager.withPlugin("com.android.library") {
+        extensions.getByType<LibraryAndroidComponentsExtension>().finalizeDsl { library ->
+            if ((library.compileSdk ?: 36) < 36) library.compileSdk = 36
+        }
+    }
+}
+
 allprojects {
     repositories {
         google()
