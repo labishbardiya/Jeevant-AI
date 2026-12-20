@@ -15,7 +15,7 @@ exports.initiateScan = async (req, res) => {
         }
 
         const jobId = generateId();
-        const userId = req.body.userId || req.query.userId || 'anonymous';
+        const userId = req.owner;
         const patientName = req.body.patientName || req.query.patientName || '';
 
          // Register tracking in memory/mock DB
@@ -63,7 +63,7 @@ exports.getScanStatus = async (req, res) => {
     try {
         const { jobId } = req.params;
 
-        const record = await Record.findOne({ jobId });
+        const record = await Record.findOne({ jobId, userId: req.owner });
 
         if (!record) {
             return res.status(404).json({ error: 'Job ID not found.' });
@@ -116,7 +116,7 @@ exports.streamScanStatus = (req, res) => {
     res.write(`data: {"status":"connected","jobId":"${jobId}"}\n\n`);
 
     const onComplete = (record) => {
-        if (record.jobId === jobId) {
+        if (record.userId === req.owner && record.jobId === jobId) {
             res.write(`data: ${JSON.stringify({
                 status: 'success',
                 data: {
@@ -133,7 +133,7 @@ exports.streamScanStatus = (req, res) => {
     };
 
     const onFailed = (record) => {
-        if (record.jobId === jobId) {
+        if (record.userId === req.owner && record.jobId === jobId) {
             res.write(`data: ${JSON.stringify({
                 status: 'error',
                 data: { jobId: record.jobId, state: 'failed', error: record.error, error_code: record.errorCode }

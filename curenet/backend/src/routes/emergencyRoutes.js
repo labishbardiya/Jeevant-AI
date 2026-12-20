@@ -23,10 +23,10 @@ function escapeHtml(str) {
 router.post('/share', async (req, res) => {
     try {
         const { userId, ...data } = req.body;
-        const shareId = uuidv4().split('-')[0]; // Short ID
+        const shareId = uuidv4();
         const newShare = new EmergencyShare({
             shareId,
-            userId: userId || 'anonymous',
+            userId: req.owner,
             data: data
         });
         await newShare.save();
@@ -43,19 +43,9 @@ router.post('/share', async (req, res) => {
  */
 router.get('/:id/json', async (req, res) => {
     try {
-        let data;
-        const share = await EmergencyShare.findOne({ shareId: req.params.id });
-        if (share) {
-            data = share.data;
-        } else {
-            try {
-                data = JSON.parse(
-                    Buffer.from(req.params.id, 'base64url').toString('utf-8')
-                );
-            } catch (e) {
-                return res.status(404).json({ error: 'Emergency card not found or expired.' });
-            }
-        }
+        const share = await EmergencyShare.findOne({ userId: req.owner, shareId: req.params.id });
+        if (!share) return res.sendStatus(404);
+        const data = share.data;
         res.json({ status: 'ok', data });
     } catch (err) {
         console.error('Error fetching emergency JSON:', err);
@@ -70,22 +60,9 @@ router.get('/:id/json', async (req, res) => {
  */
 router.get('/:id', async (req, res) => {
     try {
-        let data;
-        // Try fetching from DB first
-        const share = await EmergencyShare.findOne({ shareId: req.params.id });
-        if (share) {
-            data = share.data;
-        } else {
-            // Fallback to base64 decoding (legacy)
-            try {
-                data = JSON.parse(
-                    Buffer.from(req.params.id, 'base64url').toString('utf-8')
-                );
-            } catch (e) {
-                return res.status(404).send('<h1>Emergency Card Not Found</h1><p>The link may have expired.</p>');
-            }
-        }
-
+        const share = await EmergencyShare.findOne({ userId: req.owner, shareId: req.params.id });
+        if (!share) return res.sendStatus(404);
+        const data = share.data;
         // Sanitize ALL user-provided data before injecting into HTML
         const safe = {
             name: escapeHtml(data.name || 'PATIENT'),

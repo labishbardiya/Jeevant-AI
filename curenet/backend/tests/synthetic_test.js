@@ -6,7 +6,7 @@ const { buildABDMDocumentBundle } = require('../src/utils/fhirBuilder');
  * Synthetic Test Suite: Step 10
  * Validates the pipeline robustness against messy handwriting simulations.
  */
-const runSyntheticTests = () => {
+const runSyntheticTests = async () => {
     console.log('\n🧪 --- CURENET OCR PIPELINE: SYNTHETIC TEST SUITE --- 🧪\n');
 
     const testCases = [
@@ -34,9 +34,9 @@ const runSyntheticTests = () => {
 
     let passed = 0;
 
-    testCases.forEach((tc, index) => {
+    for (const [index, tc] of testCases.entries()) {
         console.log(`Test #${index + 1}: ${tc.name}`);
-        const result = parsePrescriptionText(tc.input);
+        const result = await parsePrescriptionText(tc.input);
         
         const firstMed = result.medications[0];
         let testPassed = true;
@@ -55,18 +55,20 @@ const runSyntheticTests = () => {
             console.log(`  ✅ Passed! Extracted: ${firstMed.name} (${firstMed.dosage})`);
             passed++;
         }
-    });
+    }
+    if (passed !== testCases.length) process.exitCode = 1;
 
     console.log(`\n--- SUMMARY: ${passed}/${testCases.length} Tests Passed ---\n`);
 
     // Validate FHIR Generation
     console.log('🏥 Validating FHIR R4 Bundle Generation...');
-    const mockStructured = parsePrescriptionText("Dolo 650 BD for 3 days");
+    const mockStructured = await parsePrescriptionText("Dolo 650 BD for 3 days");
     const bundle = buildABDMDocumentBundle(mockStructured);
     
     if (bundle.resourceType === "Bundle" && bundle.entry.length >= 5) {
-        console.log('  ✅ FHIR Bundle structure validated (ABDM Compliant).');
+        console.log('  ✅ FHIR Bundle structure validated.');
     } else {
+        process.exitCode = 1;
         console.error('  ❌ FHIR Bundle validation failed.');
     }
 };

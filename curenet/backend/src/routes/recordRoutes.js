@@ -5,14 +5,12 @@ const { generateEmbedding } = require('../services/embeddingService');
 
 /**
  * @route GET /api/records/all
- * @desc Fetch all clinical records. Optionally filter by userId via query param.
+ * @desc Fetch all clinical records. Scoped by authenticated owner.
  */
 router.get('/all', async (req, res) => {
     try {
         const filter = { status: 'completed' };
-        if (req.query.userId) {
-            filter.userId = req.query.userId;
-        }
+        filter.userId = req.owner;
         const records = await Record.find(filter).sort({ createdAt: -1 });
         res.status(200).json({
             status: 'success',
@@ -30,6 +28,7 @@ router.get('/all', async (req, res) => {
  */
 router.post('/search/semantic', async (req, res) => {
     const { query } = req.body;
+    if (typeof query !== 'string' || !query.trim() || query.length > 256) return res.sendStatus(400);
     try {
         const queryVector = await generateEmbedding(query);
         
@@ -42,7 +41,7 @@ router.post('/search/semantic', async (req, res) => {
                     "queryVector": queryVector,
                     "numCandidates": 100,
                     "limit": 10,
-                    "filter": { "userId": req.query.userId || req.body.userId }
+                    "filter": { "userId": req.owner }
                 }
             },
             {
@@ -60,16 +59,15 @@ router.post('/search/semantic', async (req, res) => {
             data: results
         });
     } catch (err) {
-        const userId = req.query.userId || req.body.userId;
+        const userId = req.owner;
+        const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const fallbackQuery = {
             $or: [
-                { "uiData.summary.diagnosis": { $regex: query, $options: 'i' } },
-                { "clean_text": { $regex: query, $options: 'i' } }
+                { "uiData.summary.diagnosis": { $regex: literal, $options: 'i' } },
+                { "clean_text": { $regex: literal, $options: 'i' } }
             ]
         };
-        if (userId) {
-            fallbackQuery.userId = userId;
-        }
+        fallbackQuery.userId = userId;
         
         const fallbackResults = await Record.find(fallbackQuery).limit(10);
         
@@ -84,14 +82,12 @@ router.post('/search/semantic', async (req, res) => {
 
 /**
  * @route GET /api/records/atoms
- * @desc Fetch all clinical atoms for longitudinal AI reasoning. Optionally filter by userId.
+ * @desc Fetch all clinical atoms for longitudinal AI reasoning. Scoped by authenticated owner.
  */
 router.get('/atoms', async (req, res) => {
     try {
         const filter = { status: 'completed' };
-        if (req.query.userId) {
-            filter.userId = req.query.userId;
-        }
+        filter.userId = req.owner;
         const records = await Record.find(filter, 'clinical_atoms');
         let allAtoms = [];
         records.forEach(r => {
@@ -115,7 +111,7 @@ router.get('/atoms', async (req, res) => {
  */
 router.delete('/:id', async (req, res) => {
     try {
-        const result = await Record.findByIdAndDelete(req.params.id);
+        const result = await Record.findOneAndDelete({ _id: req.params.id, userId: req.owner });
         if (!result) {
             return res.status(404).json({ error: 'Record not found' });
         }

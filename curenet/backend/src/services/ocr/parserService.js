@@ -7,15 +7,20 @@ const { normalizeMedicineName } = require('./normalizationService');
  */
 const runLlmParser = (rawText) => {
     return new Promise((resolve, reject) => {
-        const pythonPath = 'python';
+        if (process.env.LOCAL_LLM !== '1') return resolve(null);
+        const pythonPath = process.env.PYTHON || 'python3';
         const scriptPath = path.join(__dirname, 'llm_parser.py');
         
         console.log('[LLMBridge] Spawning LLM parser...');
-        const process = spawn(pythonPath, [scriptPath, rawText]);
+        const child = spawn(pythonPath, [scriptPath], {timeout: 30000});
+        child.on('error', () => resolve(null));
+        child.stderr.resume();
+        child.stdin.on('error', () => resolve(null));
+        child.stdin.end(rawText);
         
         let stdout = '';
-        process.stdout.on('data', (data) => (stdout += data.toString()));
-        process.on('close', (code) => {
+        child.stdout.on('data', (data) => (stdout += data.toString()));
+        child.on('close', (code) => {
             try {
                 const resultStart = stdout.indexOf('---RESULT_START---');
                 const resultEnd = stdout.indexOf('---RESULT_END---');
@@ -38,7 +43,7 @@ exports.parsePrescriptionText = async (rawText) => {
     // 1. Try Local LLM Parser first (as requested)
     try {
         const llmResult = await runLlmParser(rawText);
-        if (llmResult && !llmResult.error && llmResult.medications) {
+        if (llmResult && !llmResult.error && Array.isArray(llmResult.medications)) {
             console.log('[Parser] Successfully parsed using Local LLM.');
             return llmResult;
         }

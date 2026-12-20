@@ -17,16 +17,10 @@ router.post('/request', async (req, res) => {
         }
 
         // Verify the share exists
-        const share = await EmergencyShare.findOne({ shareId });
-        let patientUserId = share ? (share.userId || 'anonymous') : 'anonymous';
-        if (!share) {
-            // Try base64url decode fallback — still allow request
-            try {
-                JSON.parse(Buffer.from(shareId, 'base64url').toString('utf-8'));
-            } catch (e) {
-                return res.status(404).json({ error: 'Invalid share ID or expired.' });
-            }
-        }
+        if (typeof shareId !== 'string') return res.sendStatus(400);
+        const share = await EmergencyShare.findOne({ shareId, userId: req.owner });
+        if (!share) return res.sendStatus(404);
+        const patientUserId = req.owner;
 
         const requestId = uuidv4().split('-')[0] + uuidv4().split('-')[1];
 
@@ -65,7 +59,7 @@ router.get('/pending/:userId', async (req, res) => {
         // Only show requests created in the last 30 minutes
         const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
         const pending = await AccessRequest.find({
-            patientUserId: req.params.userId,
+            patientUserId: req.owner,
             status: 'pending',
             createdAt: { $gte: thirtyMinAgo }
         }).sort({ createdAt: -1 });
@@ -95,11 +89,11 @@ router.get('/pending/:userId', async (req, res) => {
 router.post('/respond', async (req, res) => {
     try {
         const { requestId, action } = req.body;
-        if (!requestId || !['approved', 'denied'].includes(action)) {
+        if (typeof requestId !== "string" || !requestId || !['approved', 'denied'].includes(action)) {
             return res.status(400).json({ error: 'requestId and action (approved/denied) are required.' });
         }
 
-        const accessReq = await AccessRequest.findOne({ requestId });
+        const accessReq = await AccessRequest.findOne({ patientUserId: req.owner, requestId });
         if (!accessReq) {
             return res.status(404).json({ error: 'Access request not found.' });
         }
@@ -139,7 +133,7 @@ router.post('/respond', async (req, res) => {
  */
 router.get('/status/:requestId', async (req, res) => {
     try {
-        const accessReq = await AccessRequest.findOne({ requestId: req.params.requestId });
+        const accessReq = await AccessRequest.findOne({ patientUserId: req.owner, requestId: req.params.requestId });
         if (!accessReq) {
             return res.status(404).json({ error: 'Access request not found or expired.' });
         }
@@ -164,19 +158,12 @@ router.get('/status/:requestId', async (req, res) => {
                 response.reason = 'Access window expired (30 minutes).';
             } else {
                 // Fetch emergency data
-                const share = await EmergencyShare.findOne({ shareId: accessReq.shareId });
+                const share = await EmergencyShare.findOne({ userId: req.owner, shareId: accessReq.shareId });
                 if (share) {
                     response.emergencyData = share.data;
                 } else {
-                    // Try base64 decode
-                    try {
-                        response.emergencyData = JSON.parse(
-                            Buffer.from(accessReq.shareId, 'base64url').toString('utf-8')
-                        );
-                    } catch (e) {
-                        response.emergencyData = null;
-                        response.warning = 'Emergency share data has expired.';
-                    }
+                    response.emergencyData = null;
+                    response.warning = 'Emergency share data has expired.';
                 }
             }
         }
@@ -194,7 +181,7 @@ router.get('/status/:requestId', async (req, res) => {
  */
 router.post('/revoke/:requestId', async (req, res) => {
     try {
-        const accessReq = await AccessRequest.findOne({ requestId: req.params.requestId });
+        const accessReq = await AccessRequest.findOne({ patientUserId: req.owner, requestId: req.params.requestId });
         if (!accessReq) {
             return res.status(404).json({ error: 'Access request not found.' });
         }

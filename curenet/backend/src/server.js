@@ -1,6 +1,6 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
+
 const path = require('path');
 const connectDB = require('./config/db');
 
@@ -15,11 +15,7 @@ const accessRoutes = require('./routes/accessRoutes');
 const app = express();
 
 // Middleware
-app.use((req, res, next) => {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-    next();
-});
-app.use(cors());
+app.use('/api', require('./auth'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

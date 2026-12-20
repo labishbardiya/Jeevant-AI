@@ -84,11 +84,7 @@ OCR Text:
         return {"error": "Failed to parse JSON from Gemma 4 output", "raw": full_text}
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print(json.dumps({"error": "No text provided"}))
-        sys.exit(1)
-        
-    raw_input = sys.argv[1]
+    raw_input = sys.stdin.read()
     
     try:
         result = parse_text(raw_input)

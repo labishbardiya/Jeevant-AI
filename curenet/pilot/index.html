@@ -1,0 +1,102 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Jeevant · Report review</title>
+<style>
+*{box-sizing:border-box}body{margin:4% auto;padding:0 4%;max-width:1300px;background:#f5f5ef;color:#202945;font:16px/1.5 system-ui}header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #c7cbd5;padding-bottom:16px}strong{font-size:24px;letter-spacing:-1px}h1{font:normal clamp(36px,5vw,62px) Georgia;margin:36px 0 8px}h2{font-size:17px}main{display:grid;grid-template-columns:2fr 3fr;gap:20px;margin:20px 0}section{background:white;border:1px solid #dddeda;padding:22px;border-radius:12px;min-width:0}button,input{font:inherit;padding:10px;border-radius:6px;border:1px solid #ced1dd;min-width:0}button{background:white;color:inherit;cursor:pointer}button.primary{background:#334aba;color:white}button:disabled{opacity:.45;cursor:default}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}img{max-width:100%}.row{display:grid;grid-template-columns:2fr 1fr 1fr 24px 36px;gap:5px;margin-bottom:8px}small,#status{color:#545e76}#status{margin:16px 0}input[type=checkbox]{accent-color:#334aba}footer{margin-top:20px} @media(max-width:850px){main{grid-template-columns:1fr}section{padding:12px}.row input{padding:5px}}
+#inbox{display:flex;gap:8px;overflow:auto;padding-bottom:8px}#inbox button{white-space:nowrap}#inbox [aria-current=true]{border-color:#334aba;background:#e6eaff;color:#243793}
+</style>
+<header><strong>Jeevant / Review</strong><small>Local pilot · Synthetic reports only</small></header>
+<h1>Report inbox</h1>
+<p>Compare each result with the original before exporting. Edits last until you close or refresh this tab.</p>
+<input hidden id=file multiple type=file accept=".pdf,.jpg,.jpeg,.png"><button class=primary id=pick>Import reports</button> <button id=demo>Try sample</button> <button id=clear>Clear</button>
+<div id=status role=status>Text PDFs up to 10 pages, JPEG or PNG · 8 MB each · 20 reports per session</div>
+<nav id=inbox aria-label="Report queue"></nav><main><section><h2>Source text</h2><img id=photo alt="" hidden><pre id=source>Open a report to begin.</pre></section>
+<section><h2>Results for review</h2><div class=row><small>Test</small><small>Value</small><small>Unit</small><small>✓</small></div><div id=rows></div>
+<button id=add disabled>+ Add result</button>
+<footer><span id=count>0 reviewed</span><button disabled class=primary id=save>Export CSV</button></footer></section></main>
+<small>Simple numeric rows only. Check for missing tests, qualifiers and OCR errors. For PDFs, compare with the original file separately. No clinical interpretation.</small>
+<script>
+const $=id=>document.getElementById(id), rows=$('rows'), sample='DEMO 042   /   Chemistry\n\nGlucose   91 mg/dL\nCreatinine   0.82 mg/dL\nSodium   139 mmol/L'
+const jobs=[]
+let current
+function update(){
+ const n=rows.children.length,k=rows.querySelectorAll(':checked').length
+ $('count').textContent=k+' of '+n+' reviewed'
+ $('save').disabled=!n||n!==k
+ if(current){
+   current.button.textContent=current.name+' · '+(current.error?'Unreadable':n&&k===n?'Reviewed':k+'/'+n+' checked')
+ }
+}
+function row(values=['','','']){
+ const div=document.createElement('div');div.className='row'
+ div.innerHTML='<input aria-label="Test"><input aria-label="Value"><input aria-label="Unit"><input aria-label="Reviewed" type=checkbox><button aria-label="Remove">×</button>'
+ const check=div.children[3]
+ values.forEach((v,i)=>{div.children[i].value=v;div.children[i].oninput=()=>{check.checked=false;update()}})
+ check.onchange=()=>{if(values.some((_,i)=>!div.children[i].value.trim()))check.checked=false;update()}
+ div.lastChild.onclick=()=>{div.remove();update()}
+ rows.append(div);update()
+}
+function load(text){
+ $('source').textContent=text;rows.replaceChildren()
+ for(const line of text.split('\n')){
+ const m=line.trim().match(/^([a-zA-Z][a-zA-Z ()-]*?)\s+([+-]?\d+(?:\.\d+)?)\s+([a-zA-Z%µ/0-9]+)$/)
+ if(m)row(m.slice(1))
+ }
+ $('add').disabled=false;update()
+ $('status').textContent=rows.children.length+' suggested rows · Add any missing results manually.'
+}
+$('add').onclick=()=>row()
+$('clear').onclick=()=>location.reload()
+function select(job){
+ if(current){
+   current.items=Array.from(rows.children)
+   current.button.removeAttribute('aria-current')
+ }
+ current=job
+ job.button.setAttribute('aria-current','true')
+ $('photo').hidden=!job.photo
+ if(job.photo)$('photo').src=job.photo
+ if(job.items){
+   rows.replaceChildren(...job.items)
+   $('source').textContent=job.text
+   update()
+ }else load(job.text)
+ $('add').disabled=job.error
+ $('status').textContent=job.error?'Check file size and format. Scanned PDFs need conversion to images.':'Review '+job.name+' against the original. Add missing values manually.'
+}
+function enqueue(name,text,photo){
+ const button=document.createElement('button')
+ const job={name:(jobs.length+1)+'. '+name, text:text||'No text extracted.',photo,button,error:!text}
+ jobs.push(job)
+ button.onclick=()=>select(job)
+ $('inbox').append(button)
+ select(job)
+ $('demo').disabled=$('pick').disabled=jobs.length>=20
+}
+$('demo').onclick=()=>enqueue('Example',sample)
+$('pick').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const files=Array.from(e.target.files)
+ e.target.value=''
+ if(files.length+jobs.length>20){$('status').textContent='Queue limit is 20. Import fewer files.';return}
+ for(const f of files){
+   $('demo').disabled=$('pick').disabled=true
+   $('status').textContent='Reading '+f.name+' locally…'
+   let text='',photo
+   try{
+     if(f.size<=8000000){
+       const r=await fetch('/extract',{method:'POST',headers:{'X-Review':'KEY_HERE'},body:f})
+       if(r.ok){
+         text=await r.text()
+         if(f.type.startsWith('image/'))photo=URL.createObjectURL(f)
+       }
+     }
+   }catch{}
+   enqueue(f.name,text,photo)
+ }
+}
+$('save').onclick=()=>{
+ const quote=s=>'"'+s.trim().replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
+ const data=Array.from(rows.children,d=>Array.from(d.children).slice(0,3).map(i=>quote(i.value)).join(','))
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['Test,Value,Unit',...data].join('\r\n')],{type:'text/csv'}));a.download='reviewed-'+(jobs.indexOf(current)+1)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+</script>
