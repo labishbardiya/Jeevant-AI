@@ -1,42 +1,36 @@
 const multer = require('multer');
-const path = require('path');
-const fs = require('fs');
 
-// Ensure uploaded directory exists
-const uploadDir = path.join(__dirname, '../../uploads');
-if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir, { recursive: true });
-}
+// Limit concurrent multipart parsing and MongoDB writes to bound resident upload bytes.
+const parse = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 4, fieldSize: 4096 }
+}).any();
 
-// Multer storage strategy
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, uploadDir);
-    },
-    filename: (req, file, cb) => {
-        // Enforce unique naming for concurrent processes
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, uniqueSuffix + path.extname(file.originalname));
+let active = 0;
+
+exports.acceptScan = (submit) => (req, res, next) => {
+    if (active >= 4) {
+        return res.set('Retry-After', '1').status(503).json({ error: 'Upload capacity reached. Retry shortly.' });
     }
-});
-
-// File filter accepting only images and PDFs
-const fileFilter = (req, file, cb) => {
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf', 'application/octet-stream'];
-    const ext = path.extname(file.originalname).toLowerCase();
-    const allowedExts = ['.jpg', '.jpeg', '.png', '.pdf'];
-
-    if (allowedTypes.includes(file.mimetype) || allowedExts.includes(ext)) {
-        cb(null, true);
-    } else {
-        cb(new Error(`Invalid file type (${file.mimetype} / ${ext}). Only JPEG, PNG, and PDF are allowed.`), false);
-    }
+    active++;
+    parse(req, res, async (error) => {
+        try {
+            if (error) {
+                const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+                return res.status(status).json({ error: 'Send one JPEG, PNG, or PDF up to 10 MiB.' });
+            }
+            await submit(req, res);
+        } catch (err) {
+            next(err);
+        } finally {
+            active--;
+        }
+    });
 };
 
-const upload = multer({ 
-    storage, 
-    fileFilter,
-    limits: { fileSize: 10 * 1024 * 1024 } // 10 MB limit
-});
-
-module.exports = upload;
+exports.sourceExtension = (bytes) => {
+    if (bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) return '.pdf';
+    if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return '.png';
+    if (bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return '.jpg';
+    return null;
+};

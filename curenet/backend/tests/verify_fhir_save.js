@@ -1,7 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const Record = require('../src/models/recordModel');
-const { runJob } = require('../src/services/workerService');
+const { runJob, writeBundles } = require('../src/services/workerService');
 
 async function verifySave() {
     console.log('[Verify] Testing FHIR bundle file saving...');
@@ -22,7 +22,9 @@ async function verifySave() {
     });
 
     try {
-        await runJob(mockRecord);
+        const result = await runJob(mockRecord);
+        if (result.status !== 'completed') throw new Error(result.error);
+        await writeBundles(jobId, result);
         
         const outputDir = path.resolve(__dirname, '../output_bundles');
         const expectedFile = path.join(outputDir, `fhir_bundle_${jobId}.json`);

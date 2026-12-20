@@ -1,31 +1,10 @@
 const axios = require('axios');
-const fs = require('fs');
-const path = require('path');
 require('dotenv').config();
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const NVIDIA_API_KEY_11B = process.env.NVIDIA_API_KEY_11B;
 const NVIDIA_API_KEY_90B = process.env.NVIDIA_API_KEY_90B;
 const NVIDIA_API_KEY_NEMOTRON = process.env.NVIDIA_API_KEY_NEMOTRON;
-
-/**
- * Read image or PDF sidecar file and return { base64, mimeType }.
- * If the path ends with .pdf.json, it's a PDF sidecar created by pdfService
- * (for servers where sharp can't render PDFs to images).
- */
-function readImageContent(imagePath) {
-    if (imagePath.endsWith('.pdf.json')) {
-        const sidecar = JSON.parse(fs.readFileSync(imagePath, 'utf-8'));
-        return {
-            base64: sidecar.base64,
-            mimeType: sidecar.mimeType || 'application/pdf'
-        };
-    }
-    const base64 = fs.readFileSync(imagePath).toString('base64');
-    const ext = path.extname(imagePath).toLowerCase();
-    const mimeType = ext === '.png' ? 'image/png' : 'image/jpeg';
-    return { base64, mimeType };
-}
 
 /**
  * ═══════════════════════════════════════════════════════════════════
@@ -146,7 +125,7 @@ Rules:
  * a zero-shot structure prompt, reliably outputting strict FHIR R4
  * compliant JSON bundles.
  */
-async function extractWithGemma4Local(imagePath, patientName = null, docType = null) {
+async function extractWithGemma4Local(image, patientName = null, docType = null) {
     try {
         // Check if Ollama is reachable
         const healthCheck = await axios.get(`${OLLAMA_URL}/api/tags`, { timeout: 2000 })
@@ -157,7 +136,7 @@ async function extractWithGemma4Local(imagePath, patientName = null, docType = n
             return null;
         }
 
-        const { base64: imageContent, mimeType } = readImageContent(imagePath);
+        const { base64: imageContent, mimeType } = image;
 
         console.log(`[VisionLLM] Requesting Gemma 4 31B Dense (${GEMMA4_MODEL}) via local Ollama...`);
 
@@ -218,14 +197,14 @@ async function extractWithGemma4Local(imagePath, patientName = null, docType = n
  * FALLBACK 1: Groq Vision API (Llama 4 Scout)
  * Used when local Gemma 4 Ollama instance is not available.
  */
-async function extractWithGroq(imagePath, patientName = null, docType = null) {
+async function extractWithGroq(image, patientName = null, docType = null) {
     if (!GROQ_API_KEY) {
         console.warn('[VisionLLM] Groq API Key missing. Skipping Groq...');
         return null;
     }
 
     try {
-        const { base64: imageContent, mimeType } = readImageContent(imagePath);
+        const { base64: imageContent, mimeType } = image;
 
         console.log('[VisionLLM] Falling back to Groq Cloud (Llama 4 Scout) extraction...');
 
@@ -289,13 +268,13 @@ async function extractWithGroq(imagePath, patientName = null, docType = null) {
  * CLASSIFIER: Llama 3.2 11B Vision Instruct via Nvidia NIM
  * Determines if an image is handwritten or printed very quickly (~300ms).
  */
-async function classifyImageType(imagePath) {
+async function classifyImageType(image) {
     const defaultResult = { isMedical: true, lighting: 'GOOD', docType: 'PRESCRIPTION', writingType: 'PRINTED' };
     if (!NVIDIA_API_KEY_11B || NVIDIA_API_KEY_11B === 'YOUR_NVIDIA_API_KEY_HERE') {
         return defaultResult;
     }
     try {
-        const { base64: imageContent, mimeType } = readImageContent(imagePath);
+        const { base64: imageContent, mimeType } = image;
         
         const response = await axios.post(
             'https://integrate.api.nvidia.com/v1/chat/completions',
@@ -352,7 +331,7 @@ Return ONLY the JSON, nothing else.` },
  * FALLBACK 2: Nvidia NIM Vision API
  * Dynamically routed between Llama 3.2 90B (Handwritten) and Nemotron OCR (Printed)
  */
-async function extractWithNvidia(imagePath, imageType = 'printed', patientName = null, docType = null) {
+async function extractWithNvidia(image, imageType = 'printed', patientName = null, docType = null) {
     const apiKey = imageType === 'handwritten' ? NVIDIA_API_KEY_90B : NVIDIA_API_KEY_NEMOTRON;
     if (!apiKey || apiKey === 'YOUR_NVIDIA_API_KEY_HERE') {
         console.warn('[VisionLLM] Nvidia API Key missing for ' + imageType + '. Skipping Nvidia...');
@@ -360,7 +339,7 @@ async function extractWithNvidia(imagePath, imageType = 'printed', patientName =
     }
 
     try {
-        const { base64: imageContent, mimeType } = readImageContent(imagePath);
+        const { base64: imageContent, mimeType } = image;
 
         const modelToUse = imageType === 'handwritten' 
             ? "meta/llama-3.2-90b-vision-instruct" 
@@ -448,16 +427,16 @@ function getMockData() {
  *    3. Nvidia NIM — Llama 3.2 90B (high-accuracy cloud fallback)
  *    4. Mock data (demo fallback if all APIs fail)
  */
-exports.extractWithVisionLlm = async (imagePath, patientName = null) => {
-    // PDF sidecars skip classification — user explicitly uploaded a document
-    const isPdfSidecar = imagePath.endsWith('.pdf.json');
+exports.extractWithVisionLlm = async (image, patientName = null) => {
+    // Unrendered PDFs skip classification — user explicitly uploaded a document
+    const isPdf = image.mimeType === 'application/pdf';
     
     let docType = 'PRESCRIPTION';
     let imageType = 'printed';
     
-    if (!isPdfSidecar) {
+    if (!isPdf) {
         // 1. Pre-classify the document (medical validity, lighting, type, writing)
-        const classification = await classifyImageType(imagePath);
+        const classification = await classifyImageType(image);
         console.log(`[VisionLLM] Classification: medical=${classification.isMedical}, lighting=${classification.lighting}, type=${classification.docType}, writing=${classification.writingType}`);
 
         if (!classification.isMedical) {
@@ -471,19 +450,19 @@ exports.extractWithVisionLlm = async (imagePath, patientName = null) => {
         docType = classification.docType;
         imageType = classification.writingType === 'HANDWRITTEN' ? 'handwritten' : 'printed';
     } else {
-        console.log('[VisionLLM] PDF sidecar detected — skipping image classification.');
+        console.log('[VisionLLM] Unrendered PDF detected — skipping image classification.');
     }
 
     // 2. Try Gemma 4 31B Dense via local Ollama (PRIMARY — edge-first)
-    const gemma4Result = await extractWithGemma4Local(imagePath, patientName, docType);
+    const gemma4Result = await extractWithGemma4Local(image, patientName, docType);
     if (gemma4Result) return gemma4Result;
 
     // 3. Try Nvidia NIM Vision (cloud fallback — high accuracy smart routing)
-    const nvidiaResult = await extractWithNvidia(imagePath, imageType, patientName, docType);
+    const nvidiaResult = await extractWithNvidia(image, imageType, patientName, docType);
     if (nvidiaResult) return nvidiaResult;
 
     // 4. Try Groq Vision (cloud fallback — fast)
-    const groqResult = await extractWithGroq(imagePath, patientName, docType);
+    const groqResult = await extractWithGroq(image, patientName, docType);
     if (groqResult) return groqResult;
 
     // 5. Mock fallback (demo)
