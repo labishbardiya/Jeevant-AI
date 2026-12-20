@@ -140,17 +140,20 @@ class _DocScanScreenState extends State<DocScanScreen> with SingleTickerProvider
 
   Future<void> _pickPdfFile() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        allowMultiple: false,
       );
 
-      if (result != null && result.files.single.path != null) {
-        final file = XFile(result.files.single.path!);
-        setState(() => _pickedFile = file);
-        _uploadXFile(file);
+      if (result == null || !mounted) return;
+      final length = await result.length();
+      if (length != null && length > 10 * 1024 * 1024) {
+        throw const FormatException('PDF exceeds 10 MB');
       }
+      final file = result.xFile;
+      if (!mounted) return;
+      setState(() => _pickedFile = file);
+      await _uploadXFile(file);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -163,7 +166,7 @@ class _DocScanScreenState extends State<DocScanScreen> with SingleTickerProvider
   Future<void> _uploadXFile(XFile file) async {
     setState(() {
       _isUploading = true;
-      _statusText = "Uploading Document to ABDM OCR...";
+      _statusText = "Uploading document to Jeevant...";
     });
 
     try {
@@ -177,8 +180,9 @@ class _DocScanScreenState extends State<DocScanScreen> with SingleTickerProvider
       if (patientName.isNotEmpty) {
         request.fields['patientName'] = patientName;
       }
-      if (kIsWeb) {
+      if (kIsWeb || file.name.toLowerCase().endsWith('.pdf')) {
         final bytes = await file.readAsBytes();
+        if (bytes.length > 10 * 1024 * 1024) throw const FormatException('File exceeds 10 MB');
         request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: file.name));
       } else {
         request.files.add(await http.MultipartFile.fromPath('file', file.path));
@@ -447,7 +451,7 @@ class _DocScanScreenState extends State<DocScanScreen> with SingleTickerProvider
   }
 
   Widget _buildLoadingState() {
-    final bool isPdf = _pickedFile != null && _pickedFile!.path.toLowerCase().endsWith('.pdf');
+    final bool isPdf = _pickedFile != null && _pickedFile!.name.toLowerCase().endsWith('.pdf');
 
     return Center(
       child: Column(
