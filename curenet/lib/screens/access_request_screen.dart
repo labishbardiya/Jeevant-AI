@@ -1,3 +1,4 @@
+import '../services/jeevant_session.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -45,6 +46,7 @@ class _AccessRequestScreenState extends State<AccessRequestScreen> {
       final userId = DataMode.activeUserId;
       final response = await http.get(
         Uri.parse('${AppConfig.backendUrl}/api/access/pending/$userId'),
+        headers: await JeevantSession.headers(),
       ).timeout(const Duration(seconds: 8));
 
       if (response.statusCode == 200) {
@@ -76,7 +78,7 @@ class _AccessRequestScreenState extends State<AccessRequestScreen> {
     try {
       final response = await http.post(
         Uri.parse('${AppConfig.backendUrl}/api/access/respond'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {...await JeevantSession.headers(), 'Content-Type': 'application/json'},
         body: jsonEncode({'requestId': requestId, 'action': action}),
       ).timeout(const Duration(seconds: 5));
 

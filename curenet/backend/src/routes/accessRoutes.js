@@ -11,7 +11,9 @@ const { v4: uuidv4 } = require('uuid');
  */
 router.post('/request', async (req, res) => {
     try {
-        const { shareId, doctorName, doctorDevice } = req.body;
+        if (req.identity.role!=='doctor') return res.sendStatus(403);
+        const {shareId}=req.body;
+        const doctorName=req.identity.actor;
         if (!shareId) {
             return res.status(400).json({ error: 'shareId is required' });
         }
@@ -22,22 +24,22 @@ router.post('/request', async (req, res) => {
         if (!share) return res.sendStatus(404);
         const patientUserId = req.owner;
 
-        const requestId = uuidv4().split('-')[0] + uuidv4().split('-')[1];
+        const requestId = uuidv4();
 
         const accessReq = new AccessRequest({
             requestId,
             shareId,
             patientUserId,
+            doctorActor:doctorName,
             doctorInfo: {
                 name: doctorName || 'Doctor',
-                device: doctorDevice || req.headers['user-agent']?.substring(0, 60) || 'Unknown Device'
+                device: 'Jeevant portal'
             },
             status: 'pending'
         });
 
         await accessReq.save();
 
-        console.log(`[Access] New request ${requestId} from ${doctorName || 'Doctor'} for share ${shareId}`);
 
         res.json({
             status: 'ok',
@@ -112,7 +114,6 @@ router.post('/respond', async (req, res) => {
 
         await accessReq.save();
 
-        console.log(`[Access] Request ${requestId} ${action} by patient.`);
 
         res.json({
             status: 'ok',
@@ -133,7 +134,7 @@ router.post('/respond', async (req, res) => {
  */
 router.get('/status/:requestId', async (req, res) => {
     try {
-        const accessReq = await AccessRequest.findOne({ patientUserId: req.owner, requestId: req.params.requestId });
+        const accessReq = await AccessRequest.findOne({ patientUserId: req.owner, requestId: req.params.requestId, ...(req.identity.role==="doctor"?{doctorActor:req.identity.actor}:{}) });
         if (!accessReq) {
             return res.status(404).json({ error: 'Access request not found or expired.' });
         }
@@ -194,7 +195,6 @@ router.post('/revoke/:requestId', async (req, res) => {
         accessReq.respondedAt = new Date();
         await accessReq.save();
 
-        console.log(`[Access] Request ${req.params.requestId} REVOKED by patient.`);
 
         res.json({ status: 'ok', message: 'Access revoked successfully.' });
     } catch (err) {

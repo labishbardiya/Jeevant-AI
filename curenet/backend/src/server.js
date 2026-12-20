@@ -20,10 +20,16 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Doctor's Portal — Static Files
+app.get('/vendor/qr.js',(req,res)=>res.sendFile(path.resolve(__dirname,'../node_modules/html5-qrcode/html5-qrcode.min.js')));
 app.use('/portal', express.static(path.join(__dirname, '..', 'public')));
 
 // Database initialization
-connectDB();
+app.get('/workspace.js', (req,res) => res.sendFile(path.resolve(__dirname,'../../pilot/workspace.js')));
+app.get('/workspace', (req,res) => {
+    res.set('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-ancestors 'none'");
+    res.sendFile(path.resolve(__dirname,'../../pilot/index.html'));
+});
+app.use('/api/workspace',require('./routes/workspace'));
 
 // API Routing
 app.use('/api/ocr', ocrRoutes);
@@ -32,13 +38,18 @@ app.use('/api/emergency', emergencyRoutes);
 app.use('/api/access', accessRoutes);
 
 app.get('/', (req, res) => {
-    res.send({ status: 'ok', msg: 'HIP ABDM OCR Service is Active.' });
+    const ready = require('mongoose').connection.readyState===1;
+    res.status(ready?200:503).json({status:ready?'ok':'unavailable'});
 });
 
-// Boot handling
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Server] ABDM HIP Server running on 0.0.0.0:${PORT}`);
-    console.log(`[Portal] Doctor's Portal available at http://localhost:${PORT}/portal`);
+app.use((err,req,res,next) => {
+    if (res.headersSent) return next(err);
+    res.sendStatus(err.status === 413 ? 413 : err.status === 400 ? 400 : 500);
 });
-
+module.exports = app;
+if (require.main === module) {
+    connectDB().then(async () => {
+        await require('./models/recordModel').init();
+        app.listen(process.env.PORT || 3000, process.env.HOST || '127.0.0.1');
+    });
+}

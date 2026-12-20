@@ -30,7 +30,6 @@ class BhashiniTranslateService {
   static final Map<String, Map<String, String>> _pipelineCache = {};
 
   // Track if Bhashini API is reachable
-  static bool _apiAvailable = true;
   static int _consecutiveFailures = 0;
   static Duration _apiCooldown = Duration.zero;
   static DateTime? _apiCooldownExpires;
@@ -171,7 +170,6 @@ class BhashiniTranslateService {
         'inferenceKey': inferenceKey,
       };
       _pipelineCache[targetLangCode] = result;
-      _apiAvailable = true;
       _consecutiveFailures = 0;
       return result;
     } catch (e) {
@@ -210,7 +208,6 @@ class BhashiniTranslateService {
         return text; // Still in cooldown, return English fallback
       }
       // Reset after cooldown period (5 minutes)
-      _apiAvailable = true;
       _consecutiveFailures = 0;
       _apiCooldown = Duration(minutes: 5);
       _apiCooldownExpires = null;
@@ -273,7 +270,6 @@ class BhashiniTranslateService {
             _cache[targetLanguage]![text] = translated;
             _saveCache(); // Fire and forget
             _consecutiveFailures = 0;
-            _apiAvailable = true;
             return translated;
           }
         }

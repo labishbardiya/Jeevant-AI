@@ -7,9 +7,13 @@
   <meta name="description" content="CureNet Doctor's Portal: Scan a patient's QR code to request access to their Emergency Health Card and clinical records.">
   <meta name="theme-color" content="#0A0F1C">
   <link rel="stylesheet" href="/portal/styles.css">
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="/vendor/qr.js"></script>
 </head>
 <body>
+  <label style="display:block;text-align:center;padding:12px">Doctor key
+    <input id="doctor-key" type="password" autocomplete="off">
+  </label>
+  <a style="display:block;padding:12px;text-align:center;color:#7dd3fc" href="/workspace">Open Jeevant report workspace</a>
 
   <!-- ═══ Navbar ═══════════════════════════════════════════════ -->
   <nav class="navbar">

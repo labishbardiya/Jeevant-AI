@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 
 const RecordSchema = new mongoose.Schema({
+    reviewKey: { type: String, unique: true, sparse: true },
+    review: {reference:String,reportDate:String,actor:String},
     jobId: {
         type: String,
         required: true,

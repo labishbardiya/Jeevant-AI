@@ -1,0 +1,44 @@
+name: Jeevant checks
+on:
+  push:
+    branches: [pilot/report-review, main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: jeevant-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: curenet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils tesseract-ocr
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - run: cd backend && npm ci --ignore-scripts && npm audit --omit=dev --audit-level=high
+      - run: cd backend && BROWSER_TEST=1 FLUTTER_TEST=1 npm test
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: cd curenet && flutter build apk --debug

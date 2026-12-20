@@ -81,9 +81,4 @@ class AppLanguage {
       // Ignore storage failure; selected language still updates for current session.
     }
   }
-
-  /// Notify all listeners when the language changes.
-  static void notifyLanguageChange() {
-    selectedLanguage.notifyListeners();
-  }
 }

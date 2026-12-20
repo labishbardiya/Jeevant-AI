@@ -11,6 +11,11 @@ router.get('/all', async (req, res) => {
     try {
         const filter = { status: 'completed' };
         filter.userId = req.owner;
+        if (req.identity.role === 'reviewer') {
+            filter.reviewKey = {$exists:true};
+            const data = await Record.find(filter,'review uiData.lab_results').sort({createdAt:-1});
+            return res.json({status:'success',results:data.length,data});
+        }
         const records = await Record.find(filter).sort({ createdAt: -1 });
         res.status(200).json({
             status: 'success',
@@ -30,6 +35,7 @@ router.post('/search/semantic', async (req, res) => {
     const { query } = req.body;
     if (typeof query !== 'string' || !query.trim() || query.length > 256) return res.sendStatus(400);
     try {
+        if(process.env.ALLOW_EXTERNAL_AI!=='1') throw new Error('Use local search');
         const queryVector = await generateEmbedding(query);
         
         // ATLAS VECTOR SEARCH (Aggregations)

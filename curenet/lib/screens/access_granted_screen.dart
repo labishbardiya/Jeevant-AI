@@ -1,3 +1,4 @@
+import '../services/jeevant_session.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../core/app_config.dart';
@@ -20,7 +21,7 @@ class AccessGrantedScreen extends StatelessWidget {
     try {
       final response = await http.post(
         Uri.parse('${AppConfig.backendUrl}/api/access/revoke/$requestId'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {...await JeevantSession.headers(), 'Content-Type': 'application/json'},
       ).timeout(const Duration(seconds: 8));
 
       if (context.mounted) {

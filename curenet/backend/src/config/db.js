@@ -12,7 +12,7 @@ const connectDB = async () => {
         await mongoose.connect(uri);
         console.log(`[Database] MongoDB Connected to cluster.`);
     } catch (err) {
-        console.error(`[Database Error] ${err.message}`);
+        console.error("[Database] Connection failed");
         console.error('[Database] Exiting due to connection failure.');
         process.exit(1);
     }

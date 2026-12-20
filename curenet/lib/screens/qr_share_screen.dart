@@ -1,3 +1,4 @@
+import '../services/jeevant_session.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'dart:convert';
@@ -104,7 +105,7 @@ class _QrShareScreenState extends State<QrShareScreen> {
       // Try to get a short shareId from backend (via adb reverse or LAN)
       final response = await http.post(
         Uri.parse('${AppConfig.backendUrl}/api/emergency/share'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {...await JeevantSession.headers(), 'Content-Type': 'application/json'},
         body: jsonEncode(payload),
       ).timeout(const Duration(seconds: 8));
 
@@ -112,12 +113,12 @@ class _QrShareScreenState extends State<QrShareScreen> {
         qrId = jsonDecode(response.body)['shareId'];
       }
     } catch (e) {
-      debugPrint('QR Share: Backend unreachable ($e). Using base64 fallback.');
+      debugPrint('QR share unavailable');
     }
-
-    // 2. Fallback to base64 if backend fails or payload is small
+    if (!mounted) return;
     if (qrId.isEmpty) {
-      qrId = base64Url.encode(utf8.encode(jsonEncode(payload)));
+      setState(() => _isLoading = false);
+      return;
     }
 
     setState(() {
@@ -188,7 +189,9 @@ class _QrShareScreenState extends State<QrShareScreen> {
           Expanded(
             child: _isLoading
               ? const Center(child: CircularProgressIndicator(color: Color(0xFF00A3A3)))
-              : SingleChildScrollView(
+              : _qrData.isEmpty
+                ? const Center(child: Text('Sharing unavailable. Check your Jeevant connection in Profile.'))
+                : SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: Column(
                     children: [

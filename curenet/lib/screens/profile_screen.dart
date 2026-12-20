@@ -1,3 +1,4 @@
+import '../services/jeevant_session.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
@@ -264,6 +265,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.link),
+                    title: const Text('Connect Jeevant records'),
+                    subtitle: Text('Account ${DataMode.activeUserId}'),
+                    onTap: () async {
+                      var key = '';
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Connect patient account'),
+                          content: TextField(
+                            obscureText: true, autocorrect: false, enableSuggestions: false,
+                            decoration: const InputDecoration(labelText: 'Patient key'),
+                            onChanged: (v) => key = v.trim(),
+                          ),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Connect')),
+                          ],
+                        ),
+                      );
+                      if (ok != true) return;
+                      var message = 'Connected. Reopen Records to refresh.';
+                      try {
+                        await JeevantSession.connect(key);
+                      } catch (_) {
+                        message = 'Check the server and patient key for this account.';
+                      }
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+                    },
+                  ),
                   _buildCard(
                     title: "HEALTH INFORMATION",
                     children: [

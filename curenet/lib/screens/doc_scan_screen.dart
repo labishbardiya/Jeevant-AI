@@ -1,3 +1,4 @@
+import '../services/jeevant_session.dart';
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
@@ -12,7 +13,6 @@ import '../core/bottom_nav.dart';
 import '../core/translated_text.dart';
 import 'scan_result_screen.dart';
 import '../core/app_config.dart';
-import '../core/data_mode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DocScanScreen extends StatefulWidget {
@@ -172,7 +172,8 @@ class _DocScanScreenState extends State<DocScanScreen> with SingleTickerProvider
 
       var request = http.MultipartRequest('POST', Uri.parse('$_ocrApiUrl/scan'));
       // Tag the record with the active user identity
-      request.fields['userId'] = DataMode.activeUserId;
+      request.headers.addAll(await JeevantSession.headers());
+      request.followRedirects = false;
       if (patientName.isNotEmpty) {
         request.fields['patientName'] = patientName;
       }
@@ -219,6 +220,8 @@ class _DocScanScreenState extends State<DocScanScreen> with SingleTickerProvider
   void _listenForSSE(String jobId) async {
     try {
       final request = http.Request('GET', Uri.parse('$_ocrApiUrl/stream/$jobId'));
+      request.headers.addAll(await JeevantSession.headers());
+      request.followRedirects = false;
       final client = http.Client();
       final response = await client.send(request);
 

@@ -1,4 +1,4 @@
-const { pipeline } = require('@xenova/transformers');
+// Optional research adapter. The production runtime uses localText.
 const path = require('path');
 
 let ocrPipeline = null;
@@ -8,6 +8,7 @@ let ocrPipeline = null;
  */
 const initPipeline = async () => {
     if (!ocrPipeline) {
+        const { pipeline } = await import('@huggingface/transformers');
         console.log('[TrOCR] Initializing Microsoft TrOCR handwritten pipeline...');
         ocrPipeline = await pipeline('image-to-text', 'Xenova/trocr-small-handwritten', {
             device: 'cpu' // Default to CPU for maximum compatibility

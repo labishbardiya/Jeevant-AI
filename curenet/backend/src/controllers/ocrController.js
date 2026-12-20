@@ -116,7 +116,7 @@ exports.streamScanStatus = (req, res) => {
     res.write(`data: {"status":"connected","jobId":"${jobId}"}\n\n`);
 
     const onComplete = (record) => {
-        if (record.userId === req.owner && record.jobId === jobId) {
+        if (!res.writableEnded && record.userId === req.owner && record.jobId === jobId) {
             res.write(`data: ${JSON.stringify({
                 status: 'success',
                 data: {
@@ -133,7 +133,7 @@ exports.streamScanStatus = (req, res) => {
     };
 
     const onFailed = (record) => {
-        if (record.userId === req.owner && record.jobId === jobId) {
+        if (!res.writableEnded && record.userId === req.owner && record.jobId === jobId) {
             res.write(`data: ${JSON.stringify({
                 status: 'error',
                 data: { jobId: record.jobId, state: 'failed', error: record.error, error_code: record.errorCode }
@@ -151,5 +151,11 @@ exports.streamScanStatus = (req, res) => {
         res.end();
     };
 
-    req.on('close', cleanup);
+    res.on('close', cleanup);
+    // A fast job may have finished before the mobile client subscribed.
+    Record.findOne({jobId,userId:req.owner}).then(record=>{
+        if (!record) return cleanup();
+        if (record.status==='completed') onComplete(record);
+        if (record.status==='failed') onFailed(record);
+    }).catch(cleanup);
 };

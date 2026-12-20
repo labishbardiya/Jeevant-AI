@@ -26,12 +26,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type',kind+'; charset=utf-8')
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.headers.get('Host')==host and self.path=='/':
+        if self.headers.get('Host')==host and self.path=='/workspace.js':
+            self.reply(Path(__file__).with_name('workspace.js').read_bytes(),'application/javascript')
+        elif self.headers.get('Host')==host and self.path=='/':
             self.reply(page,'text/html')
         else:
             self.send_error(404)
@@ -51,6 +53,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(422)
 
 if __name__=='__main__':
+    if '--extract' in sys.argv:
+        text=extract(sys.stdin.buffer.read(8000001)).strip()
+        if not text or len(text)>30000:
+            sys.exit(1)
+        sys.stdout.write(text)
+        sys.exit()
     server=HTTPServer(('127.0.0.1',0),Handler)
     host='127.0.0.1:'+str(server.server_port)
     print('http://'+host,flush=True)

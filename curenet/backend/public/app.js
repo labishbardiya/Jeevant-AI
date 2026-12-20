@@ -1,3 +1,10 @@
+function portalFetch(url,options={}){
+  const key=document.getElementById('doctor-key').value.trim();
+  if(!key)throw new Error('Enter your doctor key first.');
+  const headers={...options.headers,Authorization:'Bearer '+key};
+  if(currentRequestId)headers['X-Access-Request']=currentRequestId;
+  return fetch(url,{...options,headers,redirect:'error'});
+}
 /* ═══════════════════════════════════════════════════════════════
    CureNet Doctor's Portal — Application Logic
    SPA with QR scanning, consent management, emergency card,
@@ -159,7 +166,7 @@ async function requestAccess(shareId) {
   showView('view-waiting');
 
   try {
-    const res = await fetch(`${API_BASE}/api/access/request`, {
+    const res = await portalFetch(`${API_BASE}/api/access/request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -210,7 +217,7 @@ async function pollStatus() {
   if (!currentRequestId) return;
 
   try {
-    const res = await fetch(`${API_BASE}/api/access/status/${currentRequestId}`);
+    const res = await portalFetch(`${API_BASE}/api/access/status/${currentRequestId}`);
     if (!res.ok) return;
 
     const data = await res.json();
@@ -257,7 +264,7 @@ function startRevocationPolling() {
     if (!currentRequestId) return;
 
     try {
-      const res = await fetch(`${API_BASE}/api/access/status/${currentRequestId}`);
+      const res = await portalFetch(`${API_BASE}/api/access/status/${currentRequestId}`);
       if (!res.ok) return;
 
       const data = await res.json();
@@ -348,7 +355,7 @@ function renderEmergencyCard(data) {
 async function fetchRecords(userId) {
   try {
     const url = userId ? `${API_BASE}/api/records/all?userId=${encodeURIComponent(userId)}` : `${API_BASE}/api/records/all`;
-    const res = await fetch(url);
+    const res = await portalFetch(url);
     if (!res.ok) return;
     const json = await res.json();
     currentRecords = json.data || [];

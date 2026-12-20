@@ -7,13 +7,17 @@
 <header><strong>Jeevant / Review</strong><small>Local pilot · Synthetic reports only</small></header>
 <h1>Report inbox</h1>
 <p>Compare each result with the original before exporting. Edits last until you close or refresh this tab.</p>
-<input hidden id=file multiple type=file accept=".pdf,.jpg,.jpeg,.png"><button class=primary id=pick>Import reports</button> <button id=demo>Try sample</button> <button id=clear>Clear</button>
+<div id=login hidden><input type=password id=token autocomplete=off placeholder="Reviewer key"><button id=connect>Connect</button></div>
+<p id=account></p>
+<input hidden id=file multiple type=file accept=".pdf,.jpg,.jpeg,.png"><button class=primary id=pick>Import reports</button> <button id=demo>Try sample</button> <button id=clear>Clear & disconnect</button>
 <div id=status role=status>Text PDFs up to 10 pages, JPEG or PNG · 8 MB each · 20 reports per session</div>
 <nav id=inbox aria-label="Report queue"></nav><main><section><h2>Source text</h2><img id=photo alt="" hidden><pre id=source>Open a report to begin.</pre></section>
 <section><h2>Results for review</h2><div class=row><small>Test</small><small>Value</small><small>Unit</small><small>✓</small></div><div id=rows></div>
 <button id=add disabled>+ Add result</button>
-<footer><span id=count>0 reviewed</span><button disabled class=primary id=save>Export CSV</button></footer></section></main>
-<small>Simple numeric rows only. Check for missing tests, qualifiers and OCR errors. For PDFs, compare with the original file separately. No clinical interpretation.</small>
+<div id=fields hidden><p>Confirm the patient and report</p>
+<input id=patient placeholder="Patient ID" aria-label="Patient ID"><input id=reference placeholder="Report reference" aria-label="Report reference"><input id=date type=date aria-label="Report date"></div>
+<footer><button hidden disabled id=publish>Save to record</button><span id=count>0 reviewed</span><button disabled class=primary id=save>Export CSV</button></footer></section></main>
+<div id=history></div><small>Simple numeric rows only. Check for missing tests, qualifiers and OCR errors. For PDFs, compare with the original file separately. No clinical interpretation.</small>
 <script>
 const $=id=>document.getElementById(id), rows=$('rows'), sample='DEMO 042   /   Chemistry\n\nGlucose   91 mg/dL\nCreatinine   0.82 mg/dL\nSodium   139 mmol/L'
 const jobs=[]
@@ -22,6 +26,7 @@ function update(){
  const n=rows.children.length,k=rows.querySelectorAll(':checked').length
  $('count').textContent=k+' of '+n+' reviewed'
  $('save').disabled=!n||n!==k
+ $('publish').disabled=$('save').disabled
  if(current){
    current.button.textContent=current.name+' · '+(current.error?'Unreadable':n&&k===n?'Reviewed':k+'/'+n+' checked')
  }
@@ -48,10 +53,13 @@ $('add').onclick=()=>row()
 $('clear').onclick=()=>location.reload()
 function select(job){
  if(current){
+   current.fields=[$("patient").value,$("reference").value,$("date").value]
    current.items=Array.from(rows.children)
    current.button.removeAttribute('aria-current')
  }
  current=job
+ $('fields').hidden=!remote||job.error
+ ;['patient','reference','date'].forEach((id,i)=>$(id).value=job.fields?.[i]||'')
  job.button.setAttribute('aria-current','true')
  $('photo').hidden=!job.photo
  if(job.photo)$('photo').src=job.photo
@@ -84,7 +92,7 @@ $('file').onchange=async e=>{
    let text='',photo
    try{
      if(f.size<=8000000){
-       const r=await fetch('/extract',{method:'POST',headers:{'X-Review':'KEY_HERE'},body:f})
+       const r=remote?await api('workspace/extract',{method:'POST',body:f,headers:{'Content-Type':'application/octet-stream'}}):await fetch('/extract',{method:'POST',headers:{'X-Review':'KEY_HERE'},body:f})
        if(r.ok){
          text=await r.text()
          if(f.type.startsWith('image/'))photo=URL.createObjectURL(f)
@@ -99,4 +107,4 @@ $('save').onclick=()=>{
  const data=Array.from(rows.children,d=>Array.from(d.children).slice(0,3).map(i=>quote(i.value)).join(','))
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['Test,Value,Unit',...data].join('\r\n')],{type:'text/csv'}));a.download='reviewed-'+(jobs.indexOf(current)+1)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-</script>
+</script><script src="/workspace.js"></script>

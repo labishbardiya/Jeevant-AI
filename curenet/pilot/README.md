@@ -1,13 +1,27 @@
-# Jeevant Review
+# Jeevant integration branch
 
-Run run.command on macOS with Python 3.10+, Poppler and Tesseract installed. The server binds to localhost on a random port. Stop with Ctrl+C. Only use trusted synthetic fixtures. Local processes can access this demo. Closing or refreshing the page loses the queue. CSV downloads remain on disk.
+Use synthetic data only. The full workspace is served from the Node server at /workspace. The separate run.command launches an offline review demo without database access.
 
-Review up to 20 files, 8 MB each. Text PDFs up to ten pages and PNG/JPEG images are supported. Compare with the original, add missing rows and verify every value. The parser handles simple numeric rows only. The inbox runs independently of MongoDB and the mobile application.
+## Local verification
 
-## Backend branch compatibility
+Install Flutter, Node 24, Chrome, Python 3.10+, Poppler and Tesseract with English data. From curenet run flutter pub get, flutter test, then cd backend and npm ci --ignore-scripts. Run BROWSER_TEST=1 FLUTTER_TEST=1 npm test. The suite creates disposable credentials and a temporary MongoDB instance. First run downloads MongoDB. No live ABDM or payment calls are required.
 
-The Node backend requires a bearer token on every API route. JEEVANT_PRINCIPALS is a JSON object mapping the lowercase SHA-256 hex digest of each random 32-byte base64url token to {"facility":"east","owner":"alice"}. Provision server-side for controlled tests only. Keep tokens out of source and logs. Require TLS outside loopback. Remove a mapping and restart to revoke it.
+## Integration
 
-Legacy IDs require a verified migration to v1:facility:owner. Anonymous requests, old QR payloads and cross-owner doctor sharing are blocked. Do not deploy before client authentication, delegated access, migration and database integration tests. The existing Flutter and portal clients do not provision tokens. LOCAL_LLM=1 enables the optional Python parser. This switch does not disable other external backend processing.
+Use a dedicated test MONGO_URI and JEEVANT_PRINCIPALS. The latter is JSON mapping each SHA-256 hex digest of a random 32-byte base64url key to a principal. Keep keys and digests outside version control. Generate independent keys per actor and patient. Example principal values follow.
 
-From backend run node --test tests/scope.test.js and node tests/synthetic_test.js after installing dependencies. From curenet run flutter test.
+    {"facility":"east","owner":"user_123456","role":"patient"}
+    {"facility":"east","owner":"user_123456","role":"reviewer","actor":"staff01","paidUntil":"2027-01-01T00:00:00Z"}
+    {"facility":"east","owner":"user_123456","role":"doctor","actor":"doctor01"}
+
+Start npm start in backend. The default bind is loopback. Use HTTPS for network clients. The Docker build context and Render service root must be curenet. Keep ALLOW_EXTERNAL_AI unset to disable external vision and embeddings in the backend. Flutter chat and speech integrations have separate controls.
+
+Open /workspace, enter the reviewer key, import up to 20 synthetic files, verify each row and confirm patient ID, reference and date. Unsubmitted edits disappear on reload. CSV downloads remain on disk. A reviewer can access reviewed history for one patient and cannot approve doctor access. paidUntil is a manual entitlement, not payment processing.
+
+Launch Flutter with --dart-define=BACKEND_URL pointing to the test API. Under Profile connect a patient key matching the active account. Reopen Records. In /portal enter the scoped doctor key before scanning. Approval grants that doctor access to the patient's records for up to 30 minutes. Revocation blocks subsequent requests. Already downloaded data cannot be recalled.
+
+## Release gates
+
+Rotate the legacy sandbox secret and move provider credentials behind server-side authentication. Replace static provisioning and legacy phone suffix IDs with verified unique accounts, scoped expiring sessions and an audited migration. Existing unscoped records remain inaccessible. Review clinical data handling, backups, deletion, access logs and consent. Validate OCR against representative documents and never treat machine readings as verified. The in-process scan worker has no durable retry queue. The experimental TrOCR adapter requires a separately installed Hugging Face runtime and is outside the production image.
+
+Configure Android signing with ANDROID_KEYSTORE, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Confirm the application ID before distribution. Test signed Android and iOS builds on hardware. Complete ABDM validation, provider billing and deployment checks before accepting real records.

@@ -1,8 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const Record = require('../models/recordModel');
-const { preprocessImage } = require('./ocr/preprocessService');
-const { runHybridOcr } = require('./ocr/pythonBridge');
 const { parsePrescriptionText } = require('./ocr/parserService');
 const { extractWithVisionLlm } = require('./ocr/visionLlmService');
 const { processDocument } = require('./documentProcessor');
@@ -14,23 +12,6 @@ const Vital = require('../models/Vital');
 class JobQueue extends EventEmitter {}
 const eventQueue = new JobQueue();
 
-/**
- * ═══════════════════════════════════════════════════════════════════
- *  Orchestrated Hybrid OCR Pipeline (v3)
- * ═══════════════════════════════════════════════════════════════════
- *
- *  Pipeline:
- *    1. Detect file type — if PDF, convert to images first
- *    2. Hybrid OCR (EasyOCR + TrOCR) via Python Bridge
- *    3. Local Parser (Regex/LLM shim)
- *    4. Vision LLM Fallback (Gemini) if confidence is low
- *    5. Unified Document Processor:
- *       - Classify document (prescription / lab_report / other)
- *       - Generate ABDM-compliant FHIR R4 Bundle
- *       - Generate UI-optimized output
- *       - Self-validate for strict compliance
- *    6. Save outputs + return { fhir_bundle, ui_data } to frontend
- */
 const runJob = async (jobRecord) => {
     let tempFiles = [];
 
@@ -41,7 +22,7 @@ const runJob = async (jobRecord) => {
 
         // 1. PDF Detection — convert to image before Vision LLM
         const ext = path.extname(_filePath).toLowerCase();
-        if (ext === '.pdf') {
+        if (process.env.ALLOW_EXTERNAL_AI==='1' && ext === '.pdf') {
             console.log('[Worker] PDF detected. Converting to image(s) via pdf2pic...');
             try {
                 const imagePaths = await convertPdfToImages(_filePath);
@@ -64,8 +45,7 @@ const runJob = async (jobRecord) => {
         const processedImagePath = _filePath; 
 
         // 3. PRIMARY PATH: Vision LLM (Production Path)
-        console.log('[Worker] Strictly using Vision LLM API for high-accuracy extraction...');
-        const visionData = await extractWithVisionLlm(processedImagePath, jobRecord.patientName);
+        const visionData = process.env.ALLOW_EXTERNAL_AI==='1' && await extractWithVisionLlm(processedImagePath, jobRecord.patientName);
         
         if (visionData && visionData.error) {
             console.log(`[Worker] Pre-classification rejected document: ${visionData.error} - ${visionData.message}`);
@@ -87,9 +67,17 @@ const runJob = async (jobRecord) => {
         } else {
             // FALLBACK PATH: Local OCR (only if API fails)
             console.warn('[Worker] Vision LLM API failed or skipped. Falling back to local OCR...');
-            const hybridResult = await runHybridOcr(processedImagePath);
-            raw_text = hybridResult.final_raw_text;
-            structuredData = await parsePrescriptionText(raw_text);
+            raw_text = await require('./localText')(await fs.promises.readFile(processedImagePath));
+            const labs = [];
+            for (const line of raw_text.split('\n')) {
+                const m = line.trim().match(/^([a-zA-Z][a-zA-Z ()-]*?)\s+([+-]?\d+(?:\.\d+)?)\s+([a-zA-Z%µ/0-9]+)$/);
+                if (m && !/^(mg|ml|mcg|tablets?|caps?)$/i.test(m[3])) {
+                    labs.push({test_name:m[1],value:m[2],unit:m[3]});
+                }
+            }
+            if (labs.length) structuredData={lab_results:labs,medications:[]};
+            else if (/\d\s*(mg|mcg|ml|tablets?)\b/i.test(raw_text)) structuredData=await parsePrescriptionText(raw_text);
+            else throw new Error('No supported numeric results or prescription detected');
         }
 
         // 3. Unified Document Processing (Classify → FHIR → UI → Validate)
@@ -100,17 +88,7 @@ const runJob = async (jobRecord) => {
             throw new Error('Not a valid prescription or lab report. Please scan a clear medical document.');
         }
 
-        const ocrConfidence = 0.95; // High confidence for Vision LLM
-        const overallConfidence = 0.95;
-
-        // Recalculate final confidence after potential fallback
-        const finalMedConf = (structuredData.medications || []).map(m => m.confidence || 0.85);
-        const finalLabConf = (structuredData.lab_results || []).map(() => 0.85);
-        const finalAllConf = [...finalMedConf, ...finalLabConf];
-        const finalConfidence = finalAllConf.length > 0
-            ? (ocrConfidence + finalAllConf.reduce((a, b) => a + b, 0) / finalAllConf.length) / 2
-            : ocrConfidence;
-
+        jobRecord.warnings = ['Machine extraction requires verification'];
         // 6. Generate Clinical Atoms for AI Context
         const clinicalAtoms = [];
         if (ui_data.document_type === 'prescription') {
@@ -139,16 +117,15 @@ const runJob = async (jobRecord) => {
 
         // Save to job record
         jobRecord.raw_text = raw_text;
-        jobRecord.confidence_score = finalConfidence;
+        jobRecord.confidence_score = null;
         jobRecord.status = 'completed';
         jobRecord.fhirBundle = fhir_bundle;
         jobRecord.uiData = ui_data;
         jobRecord.clinical_atoms = clinicalAtoms;
 
         // 7. SEMANTIC OPTIMIZATION: Generate Vector Embedding
-        console.log('[Worker] Generating semantic vector embedding for Atlas Vector Search...');
         const semanticText = `${ui_data.document_type} from ${ui_data.summary.doctor || 'Unknown'}. ${raw_text.substring(0, 500)}`;
-        jobRecord.vector_embedding = await generateEmbedding(semanticText);
+        if (process.env.ALLOW_EXTERNAL_AI==='1') jobRecord.vector_embedding = await generateEmbedding(semanticText);
 
         // ABDM context for quick UI access
         jobRecord.abdmContext = {
@@ -157,28 +134,11 @@ const runJob = async (jobRecord) => {
             documentType: ui_data.document_type,
             medicationCount: ui_data.medications.length,
             labResultCount: ui_data.lab_results.length,
-            isReliable: finalConfidence >= 0.75
+            isReliable: false
         };
 
         await jobRecord.save();
         
-        // 7. Save FHIR Bundle to local file
-        const outputDir = path.join(__dirname, '../../output_bundles');
-        if (!fs.existsSync(outputDir)) {
-            fs.mkdirSync(outputDir, { recursive: true });
-        }
-        
-        // Save FHIR bundle
-        const bundlePath = path.join(outputDir, `fhir_bundle_${jobRecord.jobId}.json`);
-        fs.writeFileSync(bundlePath, JSON.stringify(fhir_bundle, null, 2));
-        
-        // Save combined output { fhir_bundle, ui_data }
-        const combinedPath = path.join(outputDir, `fhir_ui_output_${jobRecord.jobId}.json`);
-        fs.writeFileSync(combinedPath, JSON.stringify({ fhir_bundle, ui_data }, null, 2));
-
-        console.log(`[Worker] Job ${jobRecord.jobId} completed. Type: ${ui_data.document_type}, Accuracy: ${(overallConfidence * 100).toFixed(1)}%`);
-        console.log(`[Worker] FHIR Bundle: ${bundlePath}`);
-
         // 8. OPTIMIZATION: Extract Time-Series Vitals
         if (ui_data.document_type === 'prescription' && ui_data.vitals) {
             const vitalsToSave = [];
@@ -217,7 +177,7 @@ const runJob = async (jobRecord) => {
     } finally {
         // Cleanup local generated temp files
         tempFiles.forEach(file => {
-            if (file !== jobRecord.filePath && fs.existsSync(file)) {
+            if (fs.existsSync(file)) {
                 try { fs.unlinkSync(file); } catch (e) { /* ignore */ }
             }
         });

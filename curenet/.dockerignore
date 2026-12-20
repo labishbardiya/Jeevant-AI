@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/package*.json
+!backend/public/
+!backend/public/**
+!backend/src/
+!backend/src/**
+!pilot/
+!pilot/index.html
+!pilot/server.py
+!pilot/workspace.js

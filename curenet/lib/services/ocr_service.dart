@@ -1,3 +1,4 @@
+import '../services/jeevant_session.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -294,7 +295,7 @@ class OcrService {
       final uri = Uri.parse('${AppConfig.backendUrl}/api/records/all').replace(
         queryParameters: {'userId': DataMode.activeUserId},
       );
-      final response = await http.get(uri)
+      final response = await http.get(uri, headers: await JeevantSession.headers())
           .timeout(const Duration(seconds: 5));
       
       if (response.statusCode == 200) {
@@ -325,7 +326,7 @@ class OcrService {
       final cat = r['uiData']?['document_type'] ?? r['category'] ?? 'Reports';
       merged[id] = {
         'title': r['title'] ?? r['uiData']?['summary']?['diagnosis'] ?? 'Medical Document',
-        'date': r['date'] ?? r['displayDate'] ?? '',
+        'date': r['date'] ?? r['displayDate'] ?? r['review']?['reportDate'] ?? r['createdAt'] ?? '',
         'doctor': r['doctor'] ?? r['uiData']?['summary']?['doctor'] ?? 'Unknown',
         'category': _docTypeToCategory(cat),
         'type': _docTypeToType(cat),
@@ -415,7 +416,7 @@ class OcrService {
         final uri = Uri.parse('${AppConfig.ocrApiUrl.replaceAll('/ocr', '')}/records/atoms').replace(
           queryParameters: {'userId': DataMode.activeUserId},
         );
-        final response = await http.get(uri)
+        final response = await http.get(uri, headers: await JeevantSession.headers())
             .timeout(const Duration(seconds: 5));
         
         if (response.statusCode == 200) {
@@ -435,7 +436,7 @@ class OcrService {
     try {
       final response = await http.post(
         Uri.parse('${AppConfig.ocrApiUrl.replaceAll('/ocr', '')}/records/search/semantic'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {...await JeevantSession.headers(), 'Content-Type': 'application/json'},
         body: jsonEncode({'query': query}),
       ).timeout(const Duration(seconds: 5));
 

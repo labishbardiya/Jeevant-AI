@@ -1,13 +1,17 @@
 services:
   - type: web
     name: curenet-api
-    runtime: node
+    runtime: docker
     region: singapore
-    buildCommand: cd backend && npm install
-    startCommand: cd backend && npm start
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
     envVars:
       - key: NODE_ENV
         value: production
+      - key: HOST
+        value: "0.0.0.0"
+      - key: JEEVANT_PRINCIPALS
+        sync: false
       - key: PORT
         value: "3000"
       - key: MONGO_URI

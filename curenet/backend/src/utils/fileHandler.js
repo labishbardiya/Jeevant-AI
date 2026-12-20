@@ -26,7 +26,7 @@ const fileFilter = (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const allowedExts = ['.jpg', '.jpeg', '.png', '.pdf'];
 
-    if (allowedTypes.includes(file.mimetype) || allowedExts.includes(ext)) {
+    if (allowedTypes.includes(file.mimetype) && allowedExts.includes(ext)) {
         cb(null, true);
     } else {
         cb(new Error(`Invalid file type (${file.mimetype} / ${ext}). Only JPEG, PNG, and PDF are allowed.`), false);
@@ -36,7 +36,7 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({ 
     storage, 
     fileFilter,
-    limits: { fileSize: 10 * 1024 * 1024 } // 10 MB limit
+    limits: { files: 1, fields: 4, fieldSize: 4096, fileSize: 10 * 1024 * 1024 } // 10 MB limit
 });
 
 module.exports = upload;

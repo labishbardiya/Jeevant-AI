@@ -17,5 +17,22 @@ module.exports = function authorize(req, res, next) {
     const valid = value => typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
     if (!valid(identity?.facility) || !valid(identity?.owner)) return res.sendStatus(401);
     req.owner = 'v1:' + identity.facility + ':' + identity.owner;
+    const {facility,owner,role='patient',actor=owner,paidUntil} = identity;
+    if (!valid(actor) || !['patient','reviewer','doctor'].includes(role)) return res.sendStatus(401);
+    if (role==='reviewer' && (!identity.actor || !Number.isFinite(Date.parse(paidUntil)))) return res.sendStatus(403);
+    req.identity = {facility,owner,role,actor,paidUntil};
+    if (role==='doctor') {
+        if (!identity.actor) return res.sendStatus(403);
+        if (req.method==='POST' && req.path==='/access/request') return next();
+        if (req.method==='GET' && /^\/access\/status\/[\w-]+$/.test(req.path)) return next();
+        if (req.method!=='GET' || req.path!=='/records/all') return res.sendStatus(403);
+        const requestId = req.get('X-Access-Request');
+        if (!requestId) return res.sendStatus(403);
+        return require('./models/AccessRequest').exists({
+            requestId,patientUserId:req.owner,doctorActor:actor,status:'approved',expiresAt:{$gt:new Date()}
+        }).then(grant=>grant?next():res.sendStatus(403)).catch(next);
+    }
+    if (role==='reviewer' && !['/workspace/session','/workspace/extract','/workspace/reports'].includes(req.path) &&
+        !(req.method==='GET' && req.path==='/records/all' && Date.parse(paidUntil)>Date.now())) return res.sendStatus(403);
     next();
 };
