@@ -1,3 +1,4 @@
+import 'package:curenet/core/auth_provider.dart';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,6 +8,16 @@ import 'package:curenet/services/jeevant_session.dart';
 import 'package:curenet/services/ocr_service.dart';
 
 void main() {
+  test('Demo transactions cannot establish a patient session', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final auth = AuthProvider();
+    await expectLater(auth.verifyOtp('demo_txn', '123456'), throwsStateError);
+    expect(auth.isAuthenticated, isFalse);
+    expect(
+      AuthProvider.verifiedOwner('12-1234-5678-9012'),
+      isNot(AuthProvider.verifiedOwner('34-1234-5678-9012')),
+    );
+  });
   test('Only TLS and local development endpoints accept keys', () {
     expect(JeevantSession.allowed(Uri.parse('http://example.org')), isFalse);
     expect(JeevantSession.allowed(Uri.parse('https://example.org')), isTrue);

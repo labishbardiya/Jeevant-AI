@@ -37,17 +37,10 @@ class _CreateAbhaAadhaarScreenState extends State<CreateAbhaAadhaarScreen> {
       final encryptedAadhaar = AbdmCrypto.encryptRsa(aadhaar, publicKeyPem);
 
       // 3. Generate OTP
-      String? txnId;
-      try {
-        final result = await AbdmService.generateAadhaarOtpForRegistration(
-          encryptedAadhaar: encryptedAadhaar,
-        );
-        txnId = result['txnId'] as String?;
-      } catch (e) {
-        // Sandbox fallback — real ABDM may not be available
-        txnId = 'demo_txn';
-      }
-      
+      final result = await AbdmService.generateAadhaarOtpForRegistration(
+        encryptedAadhaar: encryptedAadhaar,
+      );
+      final txnId = result['txnId'] as String?;
       if (txnId == null) throw Exception("No transaction ID returned");
 
       if (mounted) {

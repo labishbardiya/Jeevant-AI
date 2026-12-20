@@ -49,33 +49,26 @@ class AbdmService {
   /// M1 – Get public key/certificate for RSA encryption (Aadhaar, OTP, mobile, email).
   /// GET with auth. Encryption: RSA/ECB/OAEPWithSHA-1AndMGF1Padding.
   static Future<Map<String, dynamic>> getPublicKey() async {
-    try {
-      await _ensureAuth();
-      final uri = Uri.parse('$_abhaBase/v3/profile/public/certificate');
-      
-      var response = await _rawGet(uri);
-      
-      // If 401, the token is stale — force a new session and retry once
-      if (response.statusCode == 401) {
-        _accessToken = null;
-        _tokenCreatedAt = null;
-        await createSession(
-          clientId: AppConfig.abdmClientId,
-          clientSecret: AppConfig.abdmClientSecret,
-        );
-        response = await _rawGet(uri);
-      }
-      
-      if (response.statusCode != 200) {
-        throw AbdmException('Public key failed: ${response.statusCode}', response.body);
-      }
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (e) {
-      // Return a dummy PEM for demo mode if sandbox is down
-      return {
-        'publicKey': '-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCnB5hs1hVMQ8dsyws+XIRtVcZt\naJCKWLpXUlYgHTfEBkEsPGMjhMrBDUZWiUfD8a1POuiWjgMNIINOALCdJllOfO7y\nyj8oll+inbhKR1jLVKaxnAaS07YaX9x/m7vxRhPozeqOrBxfu0Q+u+WLN5JkM1Rt\nKwaxdCrr8aygDdCmYQIDAQAB\n-----END PUBLIC KEY-----'
-      };
+    await _ensureAuth();
+    final uri = Uri.parse('$_abhaBase/v3/profile/public/certificate');
+
+    var response = await _rawGet(uri);
+
+    // If 401, the token is stale — force a new session and retry once
+    if (response.statusCode == 401) {
+      _accessToken = null;
+      _tokenCreatedAt = null;
+      await createSession(
+        clientId: AppConfig.abdmClientId,
+        clientSecret: AppConfig.abdmClientSecret,
+      );
+      response = await _rawGet(uri);
     }
+
+    if (response.statusCode != 200) {
+      throw AbdmException('Public key failed: ${response.statusCode}', response.body);
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
   }
 
   /// Raw authenticated GET (returns http.Response for status code checking)

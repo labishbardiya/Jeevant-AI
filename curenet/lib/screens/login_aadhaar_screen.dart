@@ -35,17 +35,10 @@ class _LoginAadhaarScreenState extends State<LoginAadhaarScreen> {
       final encryptedAadhaar = AbdmCrypto.encryptRsa(aadhaar, publicKeyPem);
 
       // 3. Request OTP for Login
-      String? txnId;
-      try {
-        final result = await AbdmService.requestAadhaarOtp(
-          encryptedAadhaar: encryptedAadhaar,
-        );
-        txnId = result['txnId'] as String?;
-      } catch (_) {
-        // Fallback for demo
-        txnId = 'demo_txn';
-      }
-      
+      final result = await AbdmService.requestAadhaarOtp(
+        encryptedAadhaar: encryptedAadhaar,
+      );
+      final txnId = result['txnId'] as String?;
       if (txnId == null) throw Exception("No transaction ID returned");
 
       if (mounted) {

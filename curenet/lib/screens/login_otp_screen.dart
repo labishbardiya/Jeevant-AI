@@ -91,7 +91,7 @@ class _LoginOtpScreenState extends State<LoginOtpScreen> {
     final auth = Provider.of<AuthProvider>(context, listen: false);
     try {
       await auth.verifyOtp(
-        _txnId ?? 'dummy_txn', 
+        _txnId ?? '',
         _otp, 
         flow: _flow ?? 'login',
         publicKey: _publicKey,
@@ -281,11 +281,6 @@ class _LoginOtpScreenState extends State<LoginOtpScreen> {
                     },
                   ),
 
-                  const SizedBox(height: 20),
-                  const TranslatedText(
-                    "Demo OTP: 123456",
-                    style: TextStyle(fontSize: 11, color: Color(0xFF9BA8BB)),
-                  ),
                 ],
               ),
             ),
