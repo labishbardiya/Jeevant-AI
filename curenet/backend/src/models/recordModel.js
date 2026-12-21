@@ -14,6 +14,9 @@ const RecordSchema = new mongoose.Schema({
     patientName: {
         type: String
     },
+    error: {
+        type: String
+    },
     errorCode: {
         type: String
     },
@@ -42,6 +45,12 @@ const RecordSchema = new mongoose.Schema({
     warnings: [{
         type: String
     }],
+    // The source is stored with the pending job so a different host can retry it.
+    sourceBytes: { type: Buffer, select: false },
+    sourceExtension: { type: String, select: false },
+    leaseToken: { type: String, select: false },
+    leaseExpiresAt: { type: Date, select: false },
+    attempts: { type: Number, select: false },
     filePath: {
         type: String
     },
@@ -64,5 +73,8 @@ const RecordSchema = new mongoose.Schema({
         index: true
     }
 }, { timestamps: true });
+
+RecordSchema.index({ status: 1, createdAt: 1, _id: 1 });
+RecordSchema.index({ status: 1, leaseExpiresAt: 1 });
 
 module.exports = mongoose.model('Record', RecordSchema);

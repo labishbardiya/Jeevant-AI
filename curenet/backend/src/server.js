@@ -4,8 +4,8 @@ const cors = require('cors');
 const path = require('path');
 const connectDB = require('./config/db');
 
-// Explicitly require the worker service to boot up the internal polling queue
-require('./services/workerService'); 
+const mongoose = require('mongoose');
+const { startWorker } = require('./services/scanQueue');
 
 const ocrRoutes = require('./routes/ocrRoutes');
 const recordRoutes = require('./routes/recordRoutes');
@@ -26,14 +26,16 @@ app.use(express.urlencoded({ extended: true }));
 // Doctor's Portal — Static Files
 app.use('/portal', express.static(path.join(__dirname, '..', 'public')));
 
-// Database initialization
-connectDB();
-
 // API Routing
 app.use('/api/ocr', ocrRoutes);
 app.use('/api/records', recordRoutes);
 app.use('/api/emergency', emergencyRoutes);
 app.use('/api/access', accessRoutes);
+
+app.get('/readyz', (req, res) => {
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ ready });
+});
 
 app.get('/', (req, res) => {
     res.send({ status: 'ok', msg: 'HIP ABDM OCR Service is Active.' });
@@ -41,8 +43,14 @@ app.get('/', (req, res) => {
 
 // Boot handling
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Server] ABDM HIP Server running on 0.0.0.0:${PORT}`);
-    console.log(`[Portal] Doctor's Portal available at http://localhost:${PORT}/portal`);
+connectDB().then(() => {
+    app.listen(PORT, '0.0.0.0', () => {
+        startWorker();
+        console.log(`[Server] ABDM HIP Server running on 0.0.0.0:${PORT}`);
+        console.log(`[Portal] Doctor's Portal available at http://localhost:${PORT}/portal`);
+    });
+}).catch((err) => {
+    console.error(`[Startup] MongoDB connection failed: ${err.message}`);
+    process.exitCode = 1;
 });
 

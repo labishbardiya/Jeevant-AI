@@ -17,6 +17,7 @@ exports.generateEmbedding = async (text) => {
                 input_type: "query",
                 encoding_format: "float"
             }, { 
+                timeout: 15000,
                 headers: { 
                     Authorization: `Bearer ${nvidiaKey}`,
                     "Accept": "application/json"
@@ -30,7 +31,7 @@ exports.generateEmbedding = async (text) => {
             const response = await axios.post('https://api.openai.com/v1/embeddings', {
                 input: text,
                 model: "text-embedding-3-small"
-            }, { headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` } });
+            }, { timeout: 15000, headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` } });
             return response.data.data[0].embedding;
         }
 
